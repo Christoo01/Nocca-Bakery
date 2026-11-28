@@ -1,7 +1,7 @@
 /* Nocca Bakery — design tokens (lihat PRD bagian 14) */
 :root {
-  --primary: #6B3E26;
-  --primary-hover: #55301D;
+  --primary: #6E3A1C;   /* cokelat tulisan logo Nocca */
+  --primary-hover: #572C13;
   --primary-soft: #F3E9E1;
   --accent: #C8894B;
   --accent-soft: #F8EBDD;
@@ -58,6 +58,11 @@ a { color: var(--primary); }
   padding: 20px 14px;
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 22px; }
+.logo-mark { border-radius: 50%; flex-shrink: 0; display: block; box-shadow: 0 0 0 1px rgba(110, 58, 28, .18); background: #EAE1D0; }
+.logo-full { display: block; height: auto; max-width: 100%; }
+.login-logo { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.login-logo .logo-full { filter: drop-shadow(0 10px 28px rgba(0, 0, 0, .35)); }
+.login-tag { font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #E9D9C8; padding-left: 6px; }
 .brand-name { font-weight: 700; font-size: 17px; letter-spacing: -.01em; line-height: 1.1; }
 .brand-sub { font-size: 11px; color: var(--muted); font-weight: 500; letter-spacing: .04em; text-transform: uppercase; }
 .nav { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; }
@@ -272,7 +277,7 @@ textarea.input { height: auto; min-height: 72px; resize: vertical; }
 .login-art {
   background: radial-gradient(800px 400px at 20% 10%, rgba(200,137,75,.45), transparent 60%),
               radial-gradient(700px 500px at 90% 90%, rgba(250,246,241,.15), transparent 60%),
-              linear-gradient(160deg, #6B3E26, #3E2215);
+              linear-gradient(160deg, #6E3A1C, #3A1D0C);
   color: #FAF6F1; padding: 48px; display: flex; flex-direction: column; justify-content: space-between;
 }
 .login-art h2 { font-size: 36px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 14px; max-width: 460px; }
@@ -314,6 +319,8 @@ textarea.input { height: auto; min-height: 72px; resize: vertical; }
 hr.sep { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
 .thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; border: 1px solid var(--border); }
 .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+a.wa { display: inline-flex; align-items: center; gap: 5px; color: var(--success); font-weight: 600; text-decoration: none; white-space: nowrap; border-radius: 6px; }
+a.wa:hover { text-decoration: underline; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
 /* ---------- Responsive ---------- */

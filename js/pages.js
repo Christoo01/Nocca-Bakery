@@ -24,6 +24,8 @@ const card = (title, ic, body, { actions = '', hint = '', flush = false, id = ''
   `<section class="card" ${id ? `id="${id}"` : ''}><div class="card-head"><h2>${icon(ic, 18)}${esc(title)}</h2>${hint ? `<span class="hint">${hint}</span>` : ''}<span class="spacer"></span>${actions}</div><div class="card-body ${flush ? 'flush' : ''}">${body}</div></section>`;
 const kpi = (label, ic, value, foot = '', cls = '') => `<div class="kpi"><div class="kpi-label"><span class="kpi-icon ${cls}">${icon(ic, 16)}</span>${label}</div><div class="kpi-value">${value}</div><div class="kpi-foot">${foot}</div></div>`;
 const delta = (now, prev) => { if (!prev) return '<span class="muted">tanpa pembanding</span>'; const p = (now - prev) / prev * 100; return `<span class="${p >= 0 ? 'delta-up' : 'delta-down'}">${icon(p >= 0 ? 'up' : 'down', 14)} ${st.fmtPct(Math.abs(p))}</span>`; };
+// nomor WA → link wa.me yang langsung membuka chat WhatsApp
+const waHtml = (no) => { const u = st.waLink(no); return u ? `<a href="${u}" target="_blank" rel="noopener" class="wa" title="Chat WhatsApp ${esc(no)}">${icon('phone', 14)}${esc(no)}</a>` : `<span class="muted">${esc(no || '–')}</span>`; };
 const itemsText = (pid) => st.detailPesanan(pid).map((d) => `${esc(st.produk(d.ProdukID).ProdukNama)} × ${d.QtyPesanAtauTitip}`).join(', ');
 const kloterSet = (pid) => [...new Set(st.detailPesanan(pid).map((d) => d.RencanaKloter || 1))].sort();
 
@@ -142,24 +144,31 @@ export function pesanan() {
   };
 }
 
-function pesananBaruModal() {
-  const t = T(); const prods = D().MsProduk.filter((p) => p.IsActive);
-  const lineHtml = (i) => `<tr data-line><td><select class="input input-sm" name="p${i}" aria-label="Produk"><option value="">Pilih produk…</option>${options(prods, '', 'ProdukID', (p) => p.ProdukNama)}</select></td>
-    <td><input class="input input-sm num" name="q${i}" type="number" min="1" step="1" style="width:80px" aria-label="Qty"></td>
-    <td><input class="input input-sm num" name="h${i}" type="number" min="0" step="500" style="width:110px" aria-label="Harga satuan"></td>
-    <td><select class="input input-sm" name="k${i}" style="width:76px" aria-label="Kloter"><option value="1">K1</option><option value="2">K2</option></select></td>
+function pesananBaruModal() { pesananFormModal(); }
+
+// Form pesanan untuk Create (pid kosong) dan Update (pid diisi)
+function pesananFormModal(pid = null) {
+  const t = T(); const edit = pid ? st.byId('PesananHeader', pid) : null; const det = edit ? st.detailPesanan(pid) : [];
+  const prods = D().MsProduk.filter((p) => p.IsActive || det.some((d) => d.ProdukID === p.ProdukID));
+  const lineHtml = (i, d = {}) => `<tr data-line><td><select class="input input-sm" name="p${i}" aria-label="Produk"><option value="">Pilih produk…</option>${options(prods, d.ProdukID || '', 'ProdukID', (p) => p.ProdukNama)}</select></td>
+    <td><input class="input input-sm num" name="q${i}" type="number" min="1" step="1" style="width:80px" value="${d.QtyPesanAtauTitip ?? ''}" aria-label="Qty"></td>
+    <td><input class="input input-sm num" name="h${i}" type="number" min="0" step="500" style="width:110px" value="${d.HargaSatuanSaatItu ?? ''}" aria-label="Harga satuan"></td>
+    <td><select class="input input-sm" name="k${i}" style="width:76px" aria-label="Kloter"><option value="1">K1</option><option value="2" ${d.RencanaKloter === 2 ? 'selected' : ''}>K2</option></select></td>
     <td class="num" data-sub>–</td><td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-rm aria-label="Hapus baris">${icon('trash', 16)}</button></td></tr>`;
-  let n = 2;
-  modal({ title: 'Pesanan baru', wide: true, submitLabel: 'Simpan pesanan', body: `
+  const awal = det.length ? det : [{}, {}];
+  let n = awal.length;
+  const kanal = edit?.JenisKanal || 'pesanan_online';
+  modal({ title: edit ? `Ubah pesanan ${pid}` : 'Pesanan baru', wide: true, submitLabel: edit ? 'Simpan perubahan' : 'Simpan pesanan', body: `
     <div class="form-grid">
-      ${field('Pelanggan / mitra', `<select class="input" name="PihakID" required><option value="">Pilih…</option>${options(D().MsPelangganMitra, '', 'PihakID', (p) => `${p.PihakNama} (${p.TipePihak === 'mitra_titip_jual' ? 'mitra' : 'online'})`)}</select>`)}
-      ${field('Kanal', `<select class="input" name="JenisKanal"><option value="pesanan_online">Pesanan online</option><option value="titip_jual">Titip jual</option></select>`, 'Otomatis dari tipe pihak, bisa diubah')}
-      ${field('Tanggal pesan', `<input class="input" type="date" name="TanggalPesan" value="${t}">`)}
-      ${field('Tanggal kirim / ambil', `<input class="input" type="date" name="TanggalKirimAmbil" value="${st.addDays(t, 1)}" min="${t}">`)}
-      ${field('Event hari raya', `<select class="input" name="EventID"><option value="">Tidak ada</option>${options(D().MsEventMusiman, '', 'EventID', (e) => e.EventNama)}</select>`, '<span data-evhint></span>')}
+      ${field('Pelanggan / mitra', `<select class="input" name="PihakID" required><option value="">Pilih…</option>${options(D().MsPelangganMitra, edit?.PihakID || '', 'PihakID', (p) => `${p.PihakNama} (${p.TipePihak === 'mitra_titip_jual' ? 'mitra' : 'online'})`)}</select>`)}
+      ${field('Kanal', `<select class="input" name="JenisKanal"><option value="pesanan_online" ${kanal === 'pesanan_online' ? 'selected' : ''}>Pesanan online</option><option value="titip_jual" ${kanal === 'titip_jual' ? 'selected' : ''}>Titip jual</option></select>`, 'Otomatis dari tipe pihak, bisa diubah')}
+      ${field('Tanggal pesan', `<input class="input" type="date" name="TanggalPesan" value="${edit?.TanggalPesan || t}">`)}
+      ${field('Tanggal kirim / ambil', `<input class="input" type="date" name="TanggalKirimAmbil" value="${edit?.TanggalKirimAmbil || st.addDays(t, 1)}" ${edit ? '' : `min="${t}"`}>`)}
+      ${field('Event hari raya', `<select class="input" name="EventID"><option value="">Tidak ada</option>${options(D().MsEventMusiman, edit?.EventID || '', 'EventID', (e) => e.EventNama)}</select>`, '<span data-evhint></span>')}
     </div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:12px"><table><thead><tr><th>Produk</th><th class="num">Qty (pcs)</th><th class="num">Harga satuan</th><th>Kloter</th><th class="num">Subtotal</th><th></th></tr></thead>
-      <tbody data-lines>${lineHtml(0)}${lineHtml(1)}</tbody></table></div>
+      <tbody data-lines>${awal.map((d, i) => lineHtml(i, d)).join('')}</tbody></table></div>
+    ${edit ? '<div class="alert alert-info">' + icon('info') + '<div>Harga satuan tersimpan sesuai saat pesanan dibuat. Ubah hanya jika memang disepakati harga baru.</div></div>' : ''}
     <div class="row"><button type="button" class="btn btn-sm" data-add>${icon('plus', 16)}Tambah produk</button><span class="right">Total: <b class="num" data-total style="font-size:18px">Rp0</b></span></div>
     <div class="small muted" data-note>Pesanan online: subtotal = qty × harga. Titip jual: omzet dihitung dari qty terjual saat retur dicatat.</div>`,
   onMount(f) {
@@ -177,11 +186,14 @@ function pesananBaruModal() {
     f.PihakID.onchange = () => { const p = st.pihak(f.PihakID.value); if (p) f.JenisKanal.value = p.TipePihak === 'mitra_titip_jual' ? 'titip_jual' : 'pesanan_online'; recalc(); };
     f.JenisKanal.onchange = recalc; f.TanggalKirimAmbil.onchange = evHint; evHint();
     $('[data-add]', f).onclick = () => { $('[data-lines]', f).insertAdjacentHTML('beforeend', lineHtml(n++)); bind(); };
-    bind();
+    bind(); recalc();
   },
   onSubmit(f) {
     const fd = formData(f); const lines = $$('[data-line]', f).map((tr) => ({ ProdukID: $('[name^=p]', tr).value, qty: $('[name^=q]', tr).value, harga: $('[name^=h]', tr).value, kloter: $('[name^=k]', tr).value }));
     if (lines.some((l) => l.ProdukID && !(Number(l.harga) >= 0 && l.harga !== ''))) throw new Error('Isi harga satuan setiap produk.');
+    const ids = lines.filter((l) => l.ProdukID).map((l) => l.ProdukID + '|' + l.kloter);
+    if (new Set(ids).size !== ids.length) throw new Error('Produk yang sama di kloter yang sama muncul dua kali — gabungkan jumlahnya.');
+    if (edit) { st.ubahPesanan(pid, { ...fd, lines }); toast(`Pesanan ${pid} diperbarui.`); return; }
     const h = st.buatPesanan({ ...fd, lines }, userId()); toast(`Pesanan ${h.PesananID} tersimpan.`);
   } });
 }
@@ -196,7 +208,7 @@ export function detailPesananModal(pid) {
     } : null,
     body: `<div class="row">${kanalBadge(h.JenisKanal)}${statusBadge(h.StatusPesanan)}${h.EventID ? badge(st.byId('MsEventMusiman', h.EventID).EventNama, 'b-caramel') : ''}<span class="right small muted">Dicatat oleh ${esc(st.byId('MsUser', h.UserID)?.UserNama || h.UserID)}</span></div>
     <div class="form-grid small">
-      <div><div class="muted">Pelanggan / mitra</div><b>${esc(p.PihakNama)}</b><div class="muted">${esc(p.NoWa || '')}</div></div>
+      <div><div class="muted">Pelanggan / mitra</div><b>${esc(p.PihakNama)}</b><div>${waHtml(p.NoWa)}</div></div>
       <div><div class="muted">Tanggal pesan</div><b>${st.fmtTgl(h.TanggalPesan)}</b></div>
       <div><div class="muted">Kirim / ambil</div><b>${st.fmtTgl(h.TanggalKirimAmbil)}</b></div>
       <div><div class="muted">Total ${titip ? '(dari qty terjual)' : ''}</div><b class="num">${st.fmtRp(h.TotalHarga)}</b></div></div>
@@ -207,7 +219,7 @@ export function detailPesananModal(pid) {
         <td class="num">${st.fmtRp(d.HargaSatuanSaatItu)}</td><td class="num">${st.fmtRp(d.Subtotal)}</td></tr>`; }).join('')}</tbody></table></div>
     ${bisaRetur ? '<div class="small muted">Terjual + retur ≤ qty titip. Subtotal titip jual = qty terjual × harga satuan saat itu.</div>' : ''}
     <hr class="sep"><div class="row"><b>Status:</b>${st.STATUS.map((s, j) => `<span class="badge ${j <= i ? st.STATUS_CLS[s] : 'b-gray'}" style="opacity:${j <= i ? 1 : .5}">${j < i ? '✓ ' : ''}${st.STATUS_LABEL[s]}</span>${j < 3 ? icon('right', 14, 'style="color:var(--muted)"') : ''}`).join('')}
-      <span class="right row">${h.StatusPesanan === 'dipesan' && det.every((d) => !d.BatchProdukID) ? `<button type="button" class="btn btn-sm btn-danger" data-hapus>${icon('trash', 15)}Hapus pesanan</button>` : ''}${i > 0 ? '<button type="button" class="btn btn-sm" data-back>Mundurkan</button>' : ''}${next ? `<button type="button" class="btn btn-sm btn-accent" data-next>Tandai ${st.STATUS_LABEL[next]}</button>` : ''}</span></div>`,
+      <span class="right row">${st.bisaDiubah(pid) ? `<button type="button" class="btn btn-sm btn-danger" data-hapus>${icon('trash', 15)}Hapus</button><button type="button" class="btn btn-sm" data-ubah>${icon('edit', 15)}Ubah pesanan</button>` : ''}${i > 0 ? '<button type="button" class="btn btn-sm" data-back>Mundurkan</button>' : ''}${next ? `<button type="button" class="btn btn-sm btn-accent" data-next>Tandai ${st.STATUS_LABEL[next]}</button>` : ''}</span></div>`,
     onMount(f, close) {
       $('[data-next]', f)?.addEventListener('click', () => { try { st.majukanStatus(pid); toast(`Status ${pid} → ${st.STATUS_LABEL[next]}`); close(); detailPesananModal(pid); } catch (e) { toast(e.message, 'err'); } });
       $('[data-hapus]', f)?.addEventListener('click', () => {
@@ -216,7 +228,15 @@ export function detailPesananModal(pid) {
           body: `<p>Hapus pesanan <b>${esc(p.PihakNama)}</b> untuk ${st.fmtTgl(h.TanggalKirimAmbil)} (${itemsText(pid)})? Header dan semua item pesanan dihapus dari database dan tidak bisa dikembalikan.</p>`,
           onSubmit: () => { st.hapusPesanan(pid); toast(`Pesanan ${pid} dihapus.`); } });
       });
-      $('[data-back]', f)?.addEventListener('click', () => { const a = prompt('Alasan memundurkan status:'); if (a === null) return; try { st.mundurStatus(pid, a); toast('Status dimundurkan.'); close(); } catch (e) { toast(e.message, 'err'); } });
+      $('[data-ubah]', f)?.addEventListener('click', () => { close(); pesananFormModal(pid); });
+      $('[data-back]', f)?.addEventListener('click', () => {
+        const prev = st.STATUS_LABEL[st.STATUS[i - 1]];
+        close();
+        modal({ title: `Mundurkan status ${pid}`, submitLabel: `Kembalikan ke ${prev}`, body: `
+          <p>Status pesanan <b>${esc(p.PihakNama)}</b> akan dikembalikan dari <b>${st.STATUS_LABEL[h.StatusPesanan]}</b> ke <b>${prev}</b>.</p>
+          ${field('Alasan', '<textarea class="input" name="alasan" placeholder="Contoh: salah klik, pesanan belum jadi dikirim" required></textarea>', 'Wajib diisi; tersimpan di catatan status pesanan.')}`,
+          onSubmit: (mf) => { st.mundurStatus(pid, mf.alasan.value); toast(`Status ${pid} dikembalikan ke ${prev}.`); } });
+      });
     } });
   return m;
 }
@@ -325,14 +345,14 @@ export function belanja() {
         <td>${av[0] ? `${st.fmtTgl(av[0].TanggalExpired)} ${st.diffDays(av[0].TanggalExpired, T()) <= D().meta.settings.ambangExpiredHari ? badge('segera', 'b-orange') : ''}` : '–'}</td><td class="num">${st.fmtRpG(hpg)}</td></tr>`).join('')}</tbody></table></div>`, { flush: true });
   } else {
     const mentah = D().MsBahanBaku.filter((b) => b.TipeBahan === 'mentah'); S.supBahan ||= mentah[0].BahanID;
-    const hs = st.hargaSupplier(S.supBahan); const colors = ['#6B3E26', '#C8894B', '#4A6FA5', '#2F855A'];
+    const hs = st.hargaSupplier(S.supBahan); const colors = ['#6E3A1C', '#C8894B', '#4A6FA5', '#2F855A'];
     const series = hs.map((h, i) => ({ name: st.supplier(h.SupplierID).SupplierNama, color: colors[i % 4], points: h.list.map((x) => ({ x: x.tanggal, y: x.harga })) }));
     body = `<div class="grid grid-main">${card('Perbandingan harga per gram', 'scale', `<div style="padding:14px 20px;border-bottom:1px solid var(--border)" class="toolbar"><label class="row small"><span class="muted">Bahan</span><select class="input input-sm" style="width:260px" data-sb>${options(mentah, S.supBahan, 'BahanID', (b) => b.BahanNama)}</select></label></div>
       ${hs.length ? `<div class="table-wrap"><table><thead><tr><th>Supplier</th><th class="num">Harga/g terakhir</th><th class="num">Rata-rata 90 hari</th><th class="num">Terendah</th><th>Beli terakhir</th></tr></thead><tbody>
       ${hs.map((h, i) => `<tr><td><b>${esc(st.supplier(h.SupplierID).SupplierNama)}</b> ${i === 0 ? badge('Termurah', 'b-green') : `<span class="sub">+${st.fmtPct((h.terakhir / hs[0].terakhir - 1) * 100)} dari termurah</span>`}</td>
         <td class="num"><b>${st.fmtRpG(h.terakhir)}</b><span class="sub">${st.fmtRp(h.terakhir * 1000)}/kg</span></td><td class="num">${h.rata90 ? st.fmtRpG(h.rata90) : '–'}</td><td class="num">${st.fmtRpG(h.min)}</td><td>${st.fmtTgl(h.tanggalTerakhir)}</td></tr>`).join('')}</tbody></table></div>
       <div class="card-body">${legend(series.map((s) => [s.color, s.name]))}${lineChart({ seriesList: series, fmt: (v, full) => (full ? st.fmtRpG(v) + '/g' : 'Rp' + v.toFixed(1)), xLabels: (x) => st.fmtTglS(x) })}</div>` : empty('Belum ada riwayat pembelian bahan ini.')}`, { flush: true })}
-      ${card('Direktori supplier', 'store', `<div class="list">${D().MsSupplier.map((s) => `<div class="list-item"><div class="grow"><b>${esc(s.SupplierNama)}</b><div class="small muted">${esc(s.SupplierKontak || '')} · ${esc(s.SupplierAlamat || '')}</div>${s.Catatan ? `<div class="small">${esc(s.Catatan)}</div>` : ''}</div></div>`).join('')}</div>`, { flush: true, actions: `<button class="btn btn-sm" data-go="#/master" data-mt="MsSupplier">Kelola</button>` })}</div>`;
+      ${card('Direktori supplier', 'store', `<div class="list">${D().MsSupplier.map((s) => `<div class="list-item"><div class="grow"><b>${esc(s.SupplierNama)}</b><div class="small">${waHtml(s.SupplierKontak)} <span class="muted">· ${esc(s.SupplierAlamat || '')}</span></div>${s.Catatan ? `<div class="small">${esc(s.Catatan)}</div>` : ''}</div></div>`).join('')}</div>`, { flush: true, actions: `<button class="btn btn-sm" data-go="#/master" data-mt="MsSupplier">Kelola</button>` })}</div>`;
   }
   return {
     title: 'Belanja, Stok & Supplier', sub: 'Nota digital, stok per batch dengan tanggal expired, perbandingan harga supplier',
@@ -463,7 +483,7 @@ export function katalog() {
         <div class="progress ${m.pct >= D().meta.settings.marginWarn ? 'ok' : ''}" style="margin-top:8px"><span style="width:${Math.max(0, Math.min(100, m.pct))}%"></span></div>
         <div class="small muted" style="margin-top:10px">1 resep = ${r?.HasilPerResepPcs ?? '–'} pcs · ${r ? st.detailResep(r.ResepID).length : 0} bahan · simpan ${p.MasaSimpanHari} hari</div></button>`; }).join('')}</div>
       <div class="grid grid-main">${card('Tren HPP per pcs (12 bulan)', 'chart', `<div class="toolbar" style="margin-bottom:10px"><select class="input input-sm" style="width:220px" data-hp aria-label="Produk">${options(ps, S.hppProduk, 'ProdukID', (p) => p.ProdukNama)}</select><span class="small muted">rata-rata harga beli per bulan × takaran resep aktif</span></div>
-        ${lineChart({ seriesList: [{ name: 'HPP/pcs', color: '#6B3E26', points: tr }], fmt: (v) => st.fmtRp(v), xLabels: (x) => new Date(x + 'T00:00:00').toLocaleDateString('id-ID', { month: 'short' }) })}`)}
+        ${lineChart({ seriesList: [{ name: 'HPP/pcs', color: '#6E3A1C', points: tr }], fmt: (v) => st.fmtRp(v), xLabels: (x) => new Date(x + 'T00:00:00').toLocaleDateString('id-ID', { month: 'short' }) })}`)}
       ${card('Pengaturan HPP', 'scale', `<div class="stack"><div class="field"><label>Harga per gram acuan</label><div class="seg" role="group">${[['rata', 'Rata-rata batch tersedia'], ['terakhir', 'Harga beli terakhir']].map(([v, l]) => `<button type="button" data-ha="${v}" class="${D().meta.settings.hargaAcuan === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <span class="help">Rata-rata tertimbang sisa gram per batch (default) mengikuti FEFO; harga terakhir lebih cepat menangkap kenaikan.</span></div>
         <div class="form-grid">${field('Margin oranye di bawah (%)', `<input class="input num input-sm" type="number" data-set="marginWarn" value="${D().meta.settings.marginWarn}">`)}${field('Margin merah di bawah (%)', `<input class="input num input-sm" type="number" data-set="marginDanger" value="${D().meta.settings.marginDanger}">`)}</div>
@@ -561,7 +581,7 @@ export function laporan() {
       <div class="kpis-wrap"><div class="kpis">${kpi('Omzet', 'coins', st.fmtRpK(r.omzet), delta(r.omzet, rp.omzet), 'ok')}${kpi('Biaya belanja', 'receipt', st.fmtRpK(r.belanja), delta(r.belanja, rp.belanja), 'warn')}
         ${kpi('HPP terjual', 'scale', st.fmtRpK(r.hpp), 'biaya bahan roti yang terjual')}${kpi('Laba kotor', 'up', st.fmtRpK(r.laba), `margin ${st.fmtPct(r.marginPct)}`, 'ok')}
         ${kpi('Bahan terbuang', 'trash', st.fmtRpK(r.terbuang), 'batch expired yang dibuang', r.terbuang ? 'danger' : 'ok')}</div></div>
-      ${card('Omzet vs biaya belanja per bulan', 'chart', `${legend([['#6B3E26', 'Omzet'], ['#C8894B', 'Biaya belanja'], ['#4A6FA5', 'Margin kotor % (sumbu kanan)']])}${barChart({ data: ser, series: [{ key: 'omzet', name: 'Omzet', color: '#6B3E26' }, { key: 'belanja', name: 'Biaya belanja', color: '#C8894B' }], fmt: (v, full) => (full ? st.fmtRp(v) : st.fmtRpK(v)), line: { key: 'margin', name: 'Margin kotor', color: '#4A6FA5' }, height: 290 })}
+      ${card('Omzet vs biaya belanja per bulan', 'chart', `${legend([['#6E3A1C', 'Omzet'], ['#C8894B', 'Biaya belanja'], ['#4A6FA5', 'Margin kotor % (sumbu kanan)']])}${barChart({ data: ser, series: [{ key: 'omzet', name: 'Omzet', color: '#6E3A1C' }, { key: 'belanja', name: 'Biaya belanja', color: '#C8894B' }], fmt: (v, full) => (full ? st.fmtRp(v) : st.fmtRpK(v)), line: { key: 'margin', name: 'Margin kotor', color: '#4A6FA5' }, height: 290 })}
         <div class="small muted">Biaya belanja dicatat saat nota dibeli (kas keluar), sedangkan HPP dihitung saat roti terjual — keduanya tidak selalu sama per bulan.</div>`, { hint: '12 bulan terakhir' })}
       <div class="grid grid-3">
         ${card('Omzet per produk', 'croissant', top.length ? hbar(top, st.fmtRp) : empty('Belum ada penjualan.'))}
@@ -588,8 +608,8 @@ export function laporan() {
         <div class="kpis-wrap"><div class="kpis">${kpi('Estimasi roti', 'croissant', `${st.fmtN(totalPcs)}<small>pcs</small>`, `${e.produkRows.reduce((s, x) => s + x.resep, 0)} resep`)}
           ${kpi('Bahan perlu dibeli', 'cart', st.fmtRpK(e.totalBiaya), `${e.bahanRows.filter((b) => b.kurang > 0).length} bahan, harga supplier termurah`, 'warn')}
           ${kpi('Puncak kloter / hari', 'flame', puncak || '–', puncak > 2 ? '<span class="neg">melebihi kapasitas 2 kloter</span>' : puncak === 2 ? 'buka 2 kloter' : 'cukup 1 kloter', puncak > 2 ? 'danger' : puncak === 2 ? 'blue' : 'ok')}</div></div>
-        ${e.prev && harian.length ? card(`Penjualan harian di sekitar ${e.prev.EventNama}`, 'chart', `${legend([['#6B3E26', 'Pcs dipesan (tahun lalu)'], ['#C8894B', 'Estimasi ' + e.ev.EventNama], ['rgba(200,137,75,.25)', 'Rentang event']])}
-          ${lineChart({ seriesList: [{ name: 'Tahun lalu', color: '#6B3E26', points: harian.map((h) => ({ x: h.t, y: h.pcs })) }, { name: 'Estimasi', color: '#C8894B', points: harian.map((h) => ({ x: h.t, y: Math.ceil(h.pcs * (1 + S.evGrowth / 100)) })) }], fmt: (v) => st.fmtN(v) + (v ? '' : ''), xLabels: (x) => st.fmtTglS(x), markX: [e.prev.TanggalMulai, e.prev.TanggalSelesai] })}`, { hint: 'H−14 s.d. H+3' }) : ''}
+        ${e.prev && harian.length ? card(`Penjualan harian di sekitar ${e.prev.EventNama}`, 'chart', `${legend([['#6E3A1C', 'Pcs dipesan (tahun lalu)'], ['#C8894B', 'Estimasi ' + e.ev.EventNama], ['rgba(200,137,75,.25)', 'Rentang event']])}
+          ${lineChart({ seriesList: [{ name: 'Tahun lalu', color: '#6E3A1C', points: harian.map((h) => ({ x: h.t, y: h.pcs })) }, { name: 'Estimasi', color: '#C8894B', points: harian.map((h) => ({ x: h.t, y: Math.ceil(h.pcs * (1 + S.evGrowth / 100)) })) }], fmt: (v) => st.fmtN(v) + (v ? '' : ''), xLabels: (x) => st.fmtTglS(x), markX: [e.prev.TanggalMulai, e.prev.TanggalSelesai] })}`, { hint: 'H−14 s.d. H+3' }) : ''}
         <div class="grid grid-2">
           ${card('Estimasi per produk', 'croissant', `<div class="table-wrap"><table><thead><tr><th>Produk</th><th class="num">${e.pakaiHistori ? 'Event lalu' : 'Basis'}</th><th class="num">Estimasi pcs</th><th class="num">Resep</th></tr></thead><tbody>${e.produkRows.map((x) => `<tr><td>${esc(st.produk(x.ProdukID).ProdukNama)}</td><td class="num">${st.fmtN(x.lalu)}</td><td class="num"><b>${st.fmtN(x.est)}</b></td><td class="num">${x.resep}</td></tr>`).join('')}</tbody></table></div>`, { flush: true })}
           ${card('Jumlah kloter per hari', 'flame', e.hariRows.length ? `<div class="table-wrap"><table><thead><tr><th>Hari event</th><th class="num">Pcs lalu</th><th class="num">Estimasi</th><th class="num">Kloter</th></tr></thead><tbody>${e.hariRows.map((x) => `<tr><td>H${x.offset >= 0 ? '+' : ''}${x.offset} <span class="sub">${st.fmtTgl(st.addDays(e.ev.TanggalMulai, x.offset), { weekday: 'short', day: 'numeric', month: 'short' })}</span></td><td class="num">${x.lalu}</td><td class="num"><b>${x.est}</b></td><td class="num">${x.kloter > 2 ? badge(x.kloter + ' — lebih kapasitas', 'b-red') : kloterBadge(Math.max(1, x.kloter)).replace(/K(\d)/, '$1 kloter')}</td></tr>`).join('')}</tbody></table></div>` : empty('Butuh histori event sebelumnya.'), { flush: true, hint: `kapasitas ${kap} pcs/kloter` })}
@@ -644,13 +664,13 @@ function takaranModal(produkId, jr) {
 const MASTER = {
   MsUser: { label: 'User', icon: 'lock', cols: [['UserID', 'ID'], ['UserNama', 'Nama'], ['Username', 'Username'], ['UserRole', 'Role', (v) => badge(v === 'owner' ? 'Owner' : 'Staf Dapur', v === 'owner' ? 'b-brown' : 'b-caramel')]],
     fields: [['UserNama', 'Nama', 'text', true], ['Username', 'Username', 'text', true], ['UserRole', 'Role', [['owner', 'Owner'], ['staf', 'Staf Dapur']]]] },
-  MsSupplier: { label: 'Supplier', icon: 'store', cols: [['SupplierID', 'ID'], ['SupplierNama', 'Nama'], ['SupplierKontak', 'Kontak'], ['SupplierAlamat', 'Alamat'], ['Catatan', 'Catatan']],
+  MsSupplier: { label: 'Supplier', icon: 'store', cols: [['SupplierID', 'ID'], ['SupplierNama', 'Nama'], ['SupplierKontak', 'Kontak', (v) => waHtml(v)], ['SupplierAlamat', 'Alamat'], ['Catatan', 'Catatan']],
     fields: [['SupplierNama', 'Nama supplier', 'text', true], ['SupplierKontak', 'Kontak', 'text'], ['SupplierAlamat', 'Alamat', 'text'], ['Catatan', 'Catatan', 'text']] },
   MsBahanBaku: { label: 'Bahan baku & isian', icon: 'package', cols: [['BahanID', 'ID'], ['BahanNama', 'Nama'], ['TipeBahan', 'Tipe', (v) => badge(v, v === 'isian' ? 'b-caramel' : 'b-gray')], ['StokMinimum', 'Stok min (g)', (v) => st.fmtN(v)], ['MasaSimpanHari', 'Masa simpan', (v) => (v ? v + ' hari' : '–')], ['GramPerPcs', 'g / pcs', (v) => v || '–']],
     fields: [['BahanNama', 'Nama bahan', 'text', true], ['TipeBahan', 'Tipe', [['mentah', 'Bahan mentah'], ['isian', 'Isian (dimasak sendiri)']]], ['StokMinimum', 'Stok minimum (gram)', 'number'], ['MasaSimpanHari', 'Masa simpan default (hari)', 'number'], ['GramPerPcs', 'Berat per pcs (g) — untuk input pcs', 'number'], ['BeratJenis', 'Berat jenis (g/ml) — untuk input liter/ml', 'number']] },
   MsProduk: { label: 'Produk', icon: 'croissant', cols: [['ProdukID', 'ID'], ['ProdukNama', 'Nama'], ['HargaJual', 'Harga jual', (v) => st.fmtRp(v)], ['MasaSimpanHari', 'Masa simpan', (v) => v + ' hari'], ['IsActive', 'Status', (v) => (v ? badge('Aktif', 'b-green') : badge('Nonaktif', 'b-gray'))]],
     fields: [['ProdukNama', 'Nama produk', 'text', true], ['HargaJual', 'Harga jual (Rp)', 'number', true], ['MasaSimpanHari', 'Masa simpan (hari)', 'number'], ['IsActive', 'Status', [['true', 'Aktif'], ['false', 'Nonaktif']]]] },
-  MsPelangganMitra: { label: 'Pelanggan & mitra', icon: 'truck', cols: [['PihakID', 'ID'], ['PihakNama', 'Nama'], ['TipePihak', 'Tipe', (v) => (v === 'mitra_titip_jual' ? badge('Mitra titip jual', 'b-brown') : badge('Pelanggan online', 'b-blue'))], ['NoWa', 'No. WA'], ['Alamat', 'Alamat']],
+  MsPelangganMitra: { label: 'Pelanggan & mitra', icon: 'truck', cols: [['PihakID', 'ID'], ['PihakNama', 'Nama'], ['TipePihak', 'Tipe', (v) => (v === 'mitra_titip_jual' ? badge('Mitra titip jual', 'b-brown') : badge('Pelanggan online', 'b-blue'))], ['NoWa', 'No. WA', (v) => waHtml(v)], ['Alamat', 'Alamat']],
     fields: [['PihakNama', 'Nama', 'text', true], ['TipePihak', 'Tipe', [['pelanggan_online', 'Pelanggan online'], ['mitra_titip_jual', 'Mitra titip jual']]], ['NoWa', 'No. WhatsApp', 'text'], ['Alamat', 'Alamat', 'text']] },
   MsEventMusiman: { label: 'Event hari raya', icon: 'calendar', cols: [['EventID', 'ID'], ['EventNama', 'Event'], ['TanggalMulai', 'Mulai', (v) => st.fmtTgl(v)], ['TanggalSelesai', 'Selesai', (v) => st.fmtTgl(v)], ['Catatan', 'Catatan']],
     fields: [['EventNama', 'Nama event (mis. Natal 2027)', 'text', true], ['TanggalMulai', 'Tanggal mulai', 'date', true], ['TanggalSelesai', 'Tanggal selesai', 'date', true], ['Catatan', 'Catatan', 'text']] },

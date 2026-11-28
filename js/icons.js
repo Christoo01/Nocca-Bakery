@@ -36,19 +36,21 @@ const P = {
   edit: '<path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/>',
   info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
   arrowRight: '<path d="M5 12h14M12 5l7 7-7 7"/>',
-  sparkle: '<path d="M9.94 14.06 4 20M20 4l-1.5 1.5M14 4l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>',
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  sparkle:'<path d="M9.94 14.06 4 20M20 4l-1.5 1.5M14 4l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>',
 };
 
 export function icon(name, size = 18, extra = '') {
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${P[name] || ''}</svg>`;
 }
 
-// Logo Nocca Bakery (wordmark sementara — ganti dengan file logo resmi).
+// Logo resmi Nocca Bakery.
+// logo(): ikon bulat (rolling pin + whisk) untuk ukuran kecil — sidebar, header, favicon.
+// logoFull(): logo oval lengkap dengan tulisan "Nocca Bakery", untuk ukuran besar.
 export function logo(size = 38) {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 48 48" aria-hidden="true">
-    <rect width="48" height="48" rx="13" fill="#6B3E26"/>
-    <path d="M12 30c0-7.7 5.4-14 12-14s12 6.3 12 14" fill="#C8894B"/>
-    <path d="M12 30h24v2.5a3.5 3.5 0 0 1-3.5 3.5h-17A3.5 3.5 0 0 1 12 32.5z" fill="#FAF6F1"/>
-    <path d="M19 20.5c1.2 2 1.2 5 0 7M24 18.5c1.2 2.4 1.2 6.6 0 9M29 20.5c1.2 2 1.2 5 0 7" stroke="#6B3E26" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-  </svg>`;
+  const src = size > 64 ? 'img/logo-mark-256.png' : 'img/logo-mark-128.png';
+  return `<img class="logo-mark" src="${src}" width="${size}" height="${size}" alt="" aria-hidden="true">`;
+}
+export function logoFull(width = 280) {
+  return `<img class="logo-full" src="img/logo-nocca.webp" width="${width}" height="${Math.round(width * 549 / 640)}" alt="Nocca Bakery">`;
 }

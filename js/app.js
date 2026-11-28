@@ -1,6 +1,6 @@
 import * as st from './store.js';
-import { icon, logo } from './icons.js';
-import { esc, $, $$, toast, bindTips } from './ui.js';
+import { icon, logo, logoFull } from './icons.js';
+import { esc, $, $$, toast, bindTips, modal } from './ui.js';
 import * as pg from './pages.js';
 
 const LOCK = 'nocca-login-lock';
@@ -19,7 +19,7 @@ let refreshTimer;
 let ready = false;
 
 function loading(msg = 'Memuat data dari database…') {
-  root.innerHTML = `<div style="min-height:100vh;display:grid;place-items:center"><div class="stack" style="align-items:center">${logo(52)}<div class="muted">${esc(msg)}</div></div></div>`;
+  root.innerHTML = `<div style="min-height:100vh;display:grid;place-items:center"><div class="stack" style="align-items:center">${logoFull(200)}<div class="muted">${esc(msg)}</div></div></div>`;
 }
 
 function render() {
@@ -77,12 +77,16 @@ function renderShell(u, [key, , , fn]) {
   bindTips(content);
   $('[data-logout]').onclick = doLogout;
   $('[data-menu]').onclick = () => $('#sidebar').classList.toggle('open');
-  $('[data-reset]').onclick = async () => {
-    if (!confirm('Hapus SEMUA data di database lalu isi ulang dengan data contoh 12 bulan? Akun login tidak terhapus. Tindakan ini tidak bisa dibatalkan.')) return;
-    loading('Mengisi ulang data contoh…');
-    try { await st.resetDemo(); toast('Data contoh dipulihkan.'); } catch (e) { toast(e.message, 'err'); }
-    render();
-  };
+  $('[data-reset]').onclick = () => modal({
+    title: 'Reset ke data contoh', danger: true, submitLabel: 'Hapus & isi ulang',
+    body: `<div class="alert alert-danger">${icon('alert')}<div><b>Semua data di database akan dihapus</b> lalu diisi ulang dengan data contoh 12 bulan: pesanan, belanja, stok, produksi, resep, dan data master.</div></div>
+      <p class="small muted">Akun login tidak ikut terhapus. Tindakan ini tidak bisa dibatalkan.</p>`,
+    onSubmit: async () => {
+      loading('Mengisi ulang data contoh…');
+      try { await st.resetDemo(); toast('Data contoh dipulihkan.'); } catch (e) { toast(e.message, 'err'); }
+      render();
+    },
+  });
   if (keep) window.scrollTo(0, scrollY); else window.scrollTo(0, 0);
 }
 
@@ -105,11 +109,11 @@ async function doLogout() { loading('Keluar…'); await st.logout(); location.ha
 function renderLogin(msg = '') {
   root.dataset.route = 'login';
   root.innerHTML = `<div class="login-page">
-    <section class="login-art"><div class="row" style="gap:12px">${logo(46)}<div><div style="font-weight:700;font-size:20px">Nocca Bakery</div><div style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#E9D9C8">Sistem Manajemen Produksi</div></div></div>
+    <section class="login-art"><div class="login-logo">${logoFull(300)}<div class="login-tag">Sistem Manajemen Produksi</div></div>
       <div><h2>Dari pesanan masuk sampai roti siap kirim, dalam satu alur.</h2><p>Rekap resep otomatis, potong stok FEFO per batch, HPP yang ikut harga bahan terbaru, dan estimasi kebutuhan menjelang hari raya.</p></div>
       <div></div></section>
     <section class="login-form-wrap"><form class="login-form" novalidate>
-      <div class="row" style="gap:10px">${logo(40)}<b style="font-size:17px">Nocca Bakery</b></div>
+      <div class="row" style="gap:10px">${logo(44)}<b style="font-size:17px">Nocca Bakery</b></div>
       <div><h1>Masuk</h1><div class="muted">Owner diarahkan ke Dashboard, Staf Dapur ke Mode Dapur.</div></div>
       <div class="field"><label for="u">Username</label><input class="input" id="u" name="u" autocomplete="username" required></div>
       <div class="field"><label for="p">Password</label><input class="input" id="p" name="p" type="password" autocomplete="current-password" required></div>

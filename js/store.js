@@ -463,6 +463,38 @@ export function buatPesanan({ PihakID, JenisKanal, TanggalPesan, TanggalKirimAmb
   }
   hitungTotal(h.PesananID); save(); return h;
 }
+// Ubah pesanan (Update): hanya untuk pesanan Dipesan yang belum diproduksi.
+// Header diperbarui; item lama diganti item baru dalam satu transaksi.
+export function bisaDiubah(pid) {
+  const h = byId('PesananHeader', pid);
+  return !!h && h.StatusPesanan === 'dipesan' && detailPesanan(pid).every((d) => !d.BatchProdukID);
+}
+export function ubahPesanan(pid, { PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID, lines }) {
+  if (!bisaDiubah(pid)) throw new Error('Hanya pesanan berstatus Dipesan yang belum diproduksi yang bisa diubah.');
+  if (!PihakID) throw new Error('Pilih pelanggan / mitra.');
+  if (!TanggalKirimAmbil || TanggalKirimAmbil < TanggalPesan) throw new Error('Tanggal kirim/ambil harus ≥ tanggal pesan.');
+  const valid = lines.filter((l) => l.ProdukID && Number(l.qty) > 0);
+  if (!valid.length) throw new Error('Pesanan minimal berisi satu produk.');
+  const h = byId('PesananHeader', pid);
+  Object.assign(h, { PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID: EventID || null });
+  db.PesananDetail = db.PesananDetail.filter((d) => d.PesananID !== pid);
+  for (const l of valid) {
+    const harga = Number(l.harga); const qty = parseInt(l.qty, 10);
+    insert('PesananDetail', { PesananID: pid, ProdukID: l.ProdukID, BatchProdukID: null, QtyPesanAtauTitip: qty, QtyTerjual: JenisKanal === 'pesanan_online' ? qty : 0,
+      QtyReturSisa: 0, HargaSatuanSaatItu: harga, Subtotal: JenisKanal === 'pesanan_online' ? r2(qty * harga) : 0, RencanaKloter: Number(l.kloter) || 1 });
+  }
+  hitungTotal(pid); save(); return h;
+}
+
+// Nomor WhatsApp Indonesia → link wa.me (08xx → 628xx)
+export function waLink(no) {
+  let d = String(no || '').replace(/\D/g, '');
+  if (!d) return null;
+  if (d.startsWith('0')) d = '62' + d.slice(1);
+  else if (d.startsWith('8')) d = '62' + d;
+  return d.length >= 10 ? 'https://wa.me/' + d : null;
+}
+
 export function hitungTotal(pid) {
   const h = byId('PesananHeader', pid);
   h.TotalHarga = r2(detailPesanan(pid).reduce((s, d) => s + d.Subtotal, 0));
