@@ -40,9 +40,10 @@ function render() {
 
 function syncBadge() {
   const s = st.sync;
-  if (s.pending) return `<span class="badge b-caramel" title="Mengirim perubahan ke Supabase">${icon('refresh', 13)} Menyimpan…</span>`;
-  if (s.error) return `<span class="badge b-red" title="${esc(s.error)}">${icon('alert', 13)} Gagal simpan</span>`;
-  return `<span class="badge b-green" title="Semua perubahan tersimpan di Supabase">${icon('check', 13)} Tersimpan</span>`;
+  if (st.offline) return `<span class="badge b-orange" title="Data contoh lokal, tidak tersimpan ke Supabase">${icon('info', 13)}<span class="lbl"> Mode offline</span></span>`;
+  if (s.pending) return `<span class="badge b-caramel" title="Mengirim perubahan ke Supabase">${icon('refresh', 13)}<span class="lbl"> Menyimpan…</span></span>`;
+  if (s.error) return `<span class="badge b-red" title="${esc(s.error)}">${icon('alert', 13)}<span class="lbl"> Gagal simpan</span></span>`;
+  return `<span class="badge b-green" title="Semua perubahan tersimpan di Supabase">${icon('check', 13)}<span class="lbl"> Tersimpan</span></span>`;
 }
 
 function renderShell(u, [key, , , fn]) {
@@ -71,12 +72,16 @@ function renderShell(u, [key, , , fn]) {
         <span data-sync aria-live="polite">${syncBadge()}</span>
         <button class="btn btn-ghost btn-icon" data-reset title="Reset ke data contoh" aria-label="Reset ke data contoh">${icon('refresh', 18)}</button></header>
       <main class="content" id="content">${page.body}</main>
-    </div></div>`;
+    </div><div class="scrim" data-scrim aria-hidden="true"></div></div>`;
   const content = $('#content');
   page.mount?.(content);
   bindTips(content);
   $('[data-logout]').onclick = doLogout;
-  $('[data-menu]').onclick = () => $('#sidebar').classList.toggle('open');
+  // menu HP: sidebar geser masuk + latar gelap; tap latar atau pilih menu untuk menutup
+  const setMenu = (open) => { $('#sidebar').classList.toggle('open', open); $('[data-scrim]').classList.toggle('on', open); $('[data-menu]').setAttribute('aria-expanded', open); };
+  $('[data-menu]').onclick = () => setMenu(!$('#sidebar').classList.contains('open'));
+  $('[data-scrim]').onclick = () => setMenu(false);
+  $$('#sidebar a').forEach((a) => a.addEventListener('click', () => setMenu(false)));
   $('[data-reset]').onclick = () => modal({
     title: 'Reset ke data contoh', danger: true, submitLabel: 'Hapus & isi ulang',
     body: `<div class="alert alert-danger">${icon('alert')}<div><b>Semua data di database akan dihapus</b> lalu diisi ulang dengan data contoh 12 bulan: pesanan, belanja, stok, produksi, resep, dan data master.</div></div>
@@ -93,13 +98,13 @@ function renderShell(u, [key, , , fn]) {
 function renderKitchen(u, isOwner) {
   const page = pg.dapur(isOwner);
   root.dataset.route = 'dapur';
-  root.innerHTML = `<div class="kitchen"><header class="k-top">${logo(40)}<h1>Mode Dapur · ${esc(st.fmtHari(st.todayStr()))}</h1>
-    ${isOwner ? `<a class="btn" href="#/dashboard">${icon('dashboard', 18)}Kembali ke dashboard</a>` : `<span style="font-size:15px">${esc(u.UserNama)}</span>`}
-    <button class="btn" data-logout>${icon('logout', 18)}Keluar</button></header><main class="k-body">${page.body}</main></div>`;
+  root.innerHTML = `<div class="kitchen"><header class="k-top">${logo(40)}<h1>Mode Dapur <span class="k-date">${esc(st.fmtHari(st.todayStr()))}</span></h1>
+    ${isOwner ? `<a class="btn" href="#/dashboard" aria-label="Kembali ke dashboard">${icon('dashboard', 18)}<span class="lbl">Kembali ke dashboard</span></a>` : `<span class="k-user">${esc(u.UserNama)}</span>`}
+    <button class="btn" data-logout aria-label="Keluar">${icon('logout', 18)}<span class="lbl">Keluar</span></button></header><main class="k-body">${page.body}</main></div>`;
   page.mount($('.k-body'));
   $('[data-logout]').onclick = doLogout;
   refreshTimer = setInterval(async () => {
-    if (document.querySelector('.overlay')) return;
+    if (document.querySelector('.overlay') || st.offline) return;
     try { isOwner ? await st.loadAll() : await st.loadDapur(); render(); } catch (e) { /* coba lagi di siklus berikutnya */ }
   }, 60000);
 }
@@ -160,7 +165,13 @@ addEventListener('hashchange', render);
 
 (async () => {
   loading();
-  try { const u = await st.init(); if (u?.orphan) await st.logout(); }
+  // ?offline (owner) atau ?offline=dapur (staf): hanya berlaku di localhost, untuk uji tampilan tanpa login
+  const q = new URLSearchParams(location.search);
+  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  try {
+    if (isLocal && q.has('offline')) st.initOffline(q.get('offline'));
+    else { const u = await st.init(); if (u?.orphan) await st.logout(); }
+  }
   catch (e) { toast('Gagal terhubung ke database: ' + e.message, 'err'); }
   ready = true; render();
 })();

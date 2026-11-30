@@ -85,12 +85,22 @@ function diff() {
   return [...ins, ...upd, ...delPerTable.reverse().flat()];
 }
 
+// Mode offline: HANYA untuk pengembangan di localhost (?offline atau ?offline=dapur).
+// Memakai data contoh di memori browser, tidak membaca/menulis Supabase sama sekali.
+export let offline = false;
+export function initOffline(role = 'owner') {
+  offline = true;
+  db = buildSeed(todayStr()); snapshot();
+  currentUser = db.MsUser.find((u) => u.UserRole === (role === 'dapur' ? 'staf' : 'owner'));
+  return currentUser;
+}
+
 let chain = Promise.resolve();
 function save() {
   const changes = diff();
   snapshot();
   listeners.forEach((f) => f());
-  if (!changes.length) return;
+  if (!changes.length || offline) return;
   sync.pending++; sync.error = null; emitSync();
   chain = chain
     .then(async () => { const { error } = await sb.rpc('apply_changes', { changes }); if (error) throw error; })

@@ -132,7 +132,7 @@ export function pesanan() {
   return {
     title: 'Pesanan & Titip Jual', sub: 'Input pesanan online & konsinyasi, pantau status, catat terjual dan retur',
     actions: `<button class="btn btn-primary" data-new>${icon('plus', 16)}Pesanan baru</button>`,
-    body: card('Daftar pesanan', 'clipboard', `<div style="padding:14px 20px;border-bottom:1px solid var(--border)">${toolbar}</div>${S.psView === 'tabel' ? table : `<div style="padding:16px">${kanban}</div>`}`, { flush: true, hint: `${list.length} pesanan` }),
+    body: card('Daftar pesanan', 'clipboard', `<div class="ps-toolbar">${toolbar}</div>${S.psView === 'tabel' ? (isHP() ? kartuPesanan(shown, list.length) : table) : `<div class="ps-kanban">${kanban}</div>`}`, { flush: true, hint: `${list.length} pesanan` }),
     mount(root) {
       $$('[data-range]', root).forEach((b) => b.onclick = () => { S.psRange = b.dataset.range; rerender(); });
       $$('[data-view]', root).forEach((b) => b.onclick = () => { S.psView = b.dataset.view; rerender(); });
@@ -142,6 +142,19 @@ export function pesanan() {
       document.querySelector('[data-new]')?.addEventListener('click', pesananBaruModal);
     },
   };
+}
+
+// Layar HP: daftar pesanan sebagai kartu (tabel 7 kolom terlalu sempit di layar kecil)
+const isHP = () => matchMedia('(max-width: 640px)').matches;
+function kartuPesanan(shown, total) {
+  if (!shown.length) return empty('Tidak ada pesanan untuk filter ini.');
+  const titipBelum = (h) => h.JenisKanal === 'titip_jual' && h.StatusPesanan !== 'selesai';
+  return `<div class="ps-cards">${shown.slice(0, 60).map((h) => `<button type="button" class="ps-card" data-open="${h.PesananID}">
+      <div class="row"><b>${esc(st.pihak(h.PihakID).PihakNama)}</b><span class="right">${statusBadge(h.StatusPesanan)}</span></div>
+      <div class="row small muted">${kanalBadge(h.JenisKanal)}${kloterSet(h.PesananID).map(kloterBadge).join('')}<span>${st.fmtTgl(h.TanggalKirimAmbil)}</span><span class="mono">${h.PesananID}</span></div>
+      <div class="small">${itemsText(h.PesananID)}</div>
+      <div class="row small"><span class="muted">${titipBelum(h) ? 'Nilai titip' : 'Total'}</span><b class="right num">${st.fmtRp(titipBelum(h) ? st.nilaiPesanan(h.PesananID) : h.TotalHarga)}</b></div>
+    </button>`).join('')}</div>${total > 60 ? `<div class="empty small">Menampilkan 60 dari ${total} pesanan — persempit filter.</div>` : ''}`;
 }
 
 function pesananBaruModal() { pesananFormModal(); }
