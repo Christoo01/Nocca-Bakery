@@ -1,95 +1,110 @@
 # Nocca Bakery — Sistem Manajemen Produksi
 
-Web untuk mengelola produksi bakery UMKM: pesanan online dan titip jual, produksi per kloter dengan pemotongan stok FEFO, belanja bahan, HPP, dan analitik hari raya. Database PostgreSQL (Supabase) dengan 15 tabel.
+Final project LAB Database Technology. Website untuk mengelola produksi bakery UMKM Nocca Bakery: pesanan online dan titip jual, produksi per kloter dengan pemotongan stok FEFO, pencatatan belanja bahan, perhitungan HPP, dan estimasi kebutuhan menjelang hari raya.
 
-**Website:** https://nocca-bakery.vercel.app
+**Website:** https://nocca-bakery.vercel.app — bisa dibuka di laptop maupun HP.
 
 | Role | Username | Password | Akses |
 | --- | --- | --- | --- |
 | Owner | `owner` | `owner123` | Semua menu |
-| Staf Dapur | `dapur` | `dapur123` | Mode Dapur saja (tanpa harga, supplier, omzet) |
+| Staf Dapur | `dapur` | `dapur123` | Mode Dapur saja (tanpa harga, supplier, dan omzet) |
 
 ## Teknologi
 
-- **Frontend:** HTML, CSS, JavaScript (ES modules), tanpa build step
-- **Database:** PostgreSQL di Supabase, dengan Row Level Security dan fungsi RPC
-- **Login:** Supabase Auth
-- **Hosting:** Vercel
+| Bagian | Yang dipakai |
+| --- | --- |
+| Database | PostgreSQL (Supabase) |
+| Login | Supabase Auth |
+| Website | HTML, CSS, JavaScript |
+| Hosting | Vercel, deploy otomatis dari repo ini |
 
-## Menjalankan project
+## Cara menjalankan
 
-### Cara 1 — online
+### 1. Online
 
-Buka https://nocca-bakery.vercel.app, lalu login dengan akun di atas.
+Buka https://nocca-bakery.vercel.app lalu login dengan salah satu akun di atas.
 
-### Cara 2 — di komputer sendiri (memakai database Supabase yang sama)
+### 2. Di komputer sendiri
 
-Perlu Python 3, yang sudah ada di macOS dan Linux. Di Windows, unduh dari python.org.
+Butuh Python 3 (sudah tersedia di macOS dan Linux; untuk Windows unduh di python.org).
 
 ```bash
-git clone <link-repo-ini>
-cd nocca-bakery
+git clone https://github.com/Christoo01/Nocca-Bakery.git
+cd Nocca-Bakery
 python3 -m http.server 5173
 ```
 
-Buka http://localhost:5173. Halaman harus dibuka lewat server lokal, bukan klik dua kali `index.html`, karena browser memblokir ES modules dari `file://`.
+Buka http://localhost:5173 di browser. Website harus dibuka lewat server lokal seperti di atas, bukan dengan klik dua kali `index.html`.
 
-### Cara 3 — dengan database Supabase sendiri
+Versi lokal tetap memakai database Supabase yang sama dengan versi online.
+
+### 3. Dengan database Supabase sendiri
 
 1. Buat proyek baru di https://supabase.com.
-2. Buka **SQL Editor**, tempel seluruh isi `database/nocca_bakery.sql`, lalu klik **Run**. File ini membuat 15 tabel, aturan keamanan (RLS), fungsi RPC, akun demo, dan data contoh 12 bulan.
-3. Buka **Project Settings → API Keys**. Salin **Project URL** dan **Publishable key** ke `js/config.js`.
-4. Jalankan seperti Cara 2.
+2. Buka **SQL Editor**, tempel seluruh isi `database/nocca_bakery.sql`, lalu klik **Run**.
+3. Buka **Project Settings → API Keys**, salin **Project URL** dan **Publishable key** ke `js/config.js`.
+4. Jalankan seperti langkah 2.
 
-`database/nocca_bakery.sql` juga bisa dijalankan di PostgreSQL biasa (pgAdmin/psql) pada database kosong. Bagian khusus Supabase (auth, storage) dibuatkan pengganti minimal, tetapi login web tetap memerlukan Supabase.
+File `database/nocca_bakery.sql` juga bisa dijalankan di PostgreSQL biasa (pgAdmin atau psql) pada database kosong.
 
-## Fitur per menu
+## Database
 
-| Menu | Isi |
+Terdiri dari **15 tabel inti** (sesuai ERD) dan **1 tabel konfigurasi**.
+
+| Kelompok | Tabel |
 | --- | --- |
-| Dashboard Harian | Jadwal pesanan hari ini (badge K1/K2), daftar belanja bahan yang kurang, peringatan expired bahan & roti titip jual, omzet |
-| Pesanan & Titip Jual | Input pesanan online/konsinyasi, status Dipesan → Diproduksi → Dikirim → Selesai, catat terjual & retur, hapus pesanan |
-| Produksi & Isian | Rekap resep otomatis dari pesanan → masak isian → eksekusi per kloter dengan potong stok FEFO |
-| Belanja, Stok & Supplier | Nota digital + foto nota, konversi kg/ml/pcs ke gram, stok per batch + expired, perbandingan harga per gram antar supplier |
-| Katalog Roti & Resep | Takaran resep roti & isian, kalkulator HPP & margin yang ikut harga bahan terbaru |
-| Laporan & Analitik | Omzet vs biaya belanja, estimasi bahan (gram) & jumlah kloter menjelang hari raya dari data historis |
-| Mode Dapur | Daftar roti, isian, dan takaran hari ini untuk staf (baca saja) |
-| Data Master | User, supplier, bahan & isian, produk, pelanggan/mitra, event hari raya |
+| Akses & supplier | MsUser, MsSupplier |
+| Bahan & belanja | MsBahanBaku, ResepIsian, PembelianBahan, BatchBahan, MutasiStokBahan |
+| Produk & resep | MsProduk, ResepProduk, ResepProdukDetail |
+| Pesanan | MsEventMusiman, MsPelangganMitra, PesananHeader, PesananDetail |
+| Produksi | ProduksiBatch |
+| Konfigurasi | app_settings — satu baris pengaturan aplikasi (kapasitas kloter, batas peringatan expired), tidak berelasi dengan tabel lain |
+
+Alur data: Data Master → Belanja Bahan → Pesanan Masuk → Masak Isian → Produksi Kloter → Kirim / Titip Jual → Analitik Hari Raya.
+
+Isi file `database/nocca_bakery.sql`:
+
+- pembuatan tabel, primary key, foreign key, constraint, dan index;
+- Row Level Security: owner bisa membaca dan mengubah semua tabel, staf hanya mendapat data Mode Dapur lewat fungsi `dapur_data`;
+- fungsi `apply_changes` untuk menyimpan setiap perubahan dari website dalam satu transaksi;
+- akun demo dan data contoh selama 12 bulan.
+
+## Fitur
+
+| Menu | Fungsi |
+| --- | --- |
+| Dashboard Harian | Jadwal pesanan hari ini per kloter, bahan yang perlu dibeli, peringatan expired, omzet bulan ini |
+| Pesanan & Titip Jual | Tambah, ubah, dan hapus pesanan; status Dipesan → Diproduksi → Dikirim → Selesai; catat jumlah terjual dan retur titip jual |
+| Produksi & Isian | Rekap jumlah resep dari pesanan, masak isian, eksekusi produksi per kloter dengan pemotongan stok FEFO |
+| Belanja, Stok & Supplier | Nota belanja dengan foto, konversi kg/liter/pcs ke gram, stok per batch beserta tanggal expired, perbandingan harga antar supplier |
+| Katalog Roti & Resep | Takaran resep roti dan isian, HPP dan margin yang mengikuti harga bahan terbaru |
+| Laporan & Analitik | Omzet vs biaya belanja, produk terlaris, retur per mitra, estimasi bahan dan jumlah kloter menjelang hari raya |
+| Mode Dapur | Daftar roti, isian, dan takaran hari ini untuk staf dapur |
+| Data Master | Kelola user, supplier, bahan, produk, pelanggan/mitra, dan event hari raya |
 
 ## CRUD
 
-| Operasi | Di mana | Tabel |
-| --- | --- | --- |
-| **Create** | Pesanan baru, Catat belanja, Masak isian, Eksekusi kloter, Tambah di Data Master | PesananHeader, PesananDetail, PembelianBahan, BatchBahan, MutasiStokBahan, ProduksiBatch, tabel Ms* |
-| **Read** | Dashboard, daftar pesanan, stok per batch, laporan, Mode Dapur | semua tabel |
-| **Update** | Status pesanan, terjual/retur, penyesuaian stok, resep & harga jual, Ubah di Data Master | PesananHeader, PesananDetail, BatchBahan, ResepProduk, ResepProdukDetail, MsProduk, tabel Ms* |
-| **Delete** | Hapus pesanan (status Dipesan), Hapus di Data Master (bila belum dipakai transaksi), hapus bahan dari resep | PesananHeader, PesananDetail, tabel Ms*, ResepProdukDetail |
-
-## Database (15 tabel)
-
-MsUser, MsSupplier, MsBahanBaku, ResepIsian, PembelianBahan, BatchBahan, MutasiStokBahan, MsProduk, ResepProduk, ResepProdukDetail, ProduksiBatch, MsEventMusiman, MsPelangganMitra, PesananHeader, PesananDetail.
-
-Alur: Data Master → Belanja Bahan → Pesanan Masuk → Masak Isian → Produksi Kloter → Kirim/Titip Jual → Analitik Hari Raya.
-
-Keamanan:
-
-- **Owner** membaca dan menulis semua tabel.
-- **Staf** tidak bisa membaca tabel langsung; Mode Dapur memakai RPC `dapur_data`, yang tidak mengirim harga, supplier, omzet, atau data pelanggan.
-- **Setiap aksi** dikirim sebagai satu transaksi lewat RPC `apply_changes`, dengan pengecekan konflik bila data diubah dari dua perangkat.
+| Operasi | Contoh di website |
+| --- | --- |
+| Create | Pesanan baru, catat belanja, masak isian, eksekusi kloter, tambah data master |
+| Read | Dashboard, daftar pesanan, stok per batch, laporan, Mode Dapur |
+| Update | Ubah pesanan, ubah status, catat terjual/retur, penyesuaian stok, ubah resep dan harga, ubah data master |
+| Delete | Hapus pesanan berstatus Dipesan, hapus data master yang belum dipakai transaksi, hapus bahan dari resep |
 
 ## Struktur folder
 
 ```text
-index.html            halaman utama
-css/styles.css        tampilan (warna cokelat/karamel/krem, font Plus Jakarta Sans)
-js/config.js          URL & publishable key Supabase
-js/store.js           data, sinkronisasi Supabase, FEFO, HPP, konversi, laporan, generator data contoh
-js/pages.js           7 menu + Data Master
-js/app.js             login, routing, cek role
-js/ui.js, icons.js    modal, toast, grafik SVG, ikon
-database/nocca_bakery.sql   file query lengkap (skema + keamanan + RPC + data contoh)
+index.html                  halaman utama
+css/styles.css              tampilan untuk laptop dan HP
+js/config.js                alamat dan key Supabase
+js/store.js                 koneksi ke database, logika FEFO, HPP, konversi satuan, laporan
+js/pages.js                 halaman tiap menu
+js/app.js                   login, navigasi, pembatasan akses owner/staf
+js/ui.js, js/icons.js       komponen tampilan dan ikon
+img/                        logo Nocca Bakery
+database/nocca_bakery.sql   query database lengkap
 ```
 
-## Deploy ulang ke Vercel
+## Deploy
 
-Proyek Vercel `nocca-bakery` menyajikan folder ini apa adanya sebagai situs statis. Cara termudah: hubungkan repo GitHub ini ke proyek Vercel (Settings → Git). Setelah itu setiap push ke `main` otomatis ter-deploy. Atur Build Command kosong dan Output Directory `.`.
+Repo ini terhubung ke Vercel. Setiap push ke branch `main` otomatis memperbarui https://nocca-bakery.vercel.app.
