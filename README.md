@@ -1,6 +1,6 @@
 # Nocca Bakery — Sistem Manajemen Produksi
 
-Final project LAB Database Technology. Website untuk mengelola produksi bakery UMKM Nocca Bakery: pesanan online dan titip jual, produksi per kloter dengan pemotongan stok FEFO, pencatatan belanja bahan, perhitungan HPP, dan estimasi kebutuhan menjelang hari raya.
+Database dan Website untuk mengelola produksi bakery UMKM Nocca Bakery: pesanan online dan titip jual, produksi per kloter dengan pemotongan stok FEFO, pencatatan belanja bahan, perhitungan HPP, dan estimasi kebutuhan menjelang hari raya.
 
 **Website:** https://nocca-bakery.vercel.app — bisa dibuka di laptop maupun HP.
 
