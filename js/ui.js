@@ -114,3 +114,65 @@ export function hbar(rows, fmt, color = '#C8894B') { // daftar bar horizontal (t
 }
 
 export const legend = (items) => `<div class="legend">${items.map(([c, n]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>`;
+
+// ---------- Dropdown dengan pencarian ----------
+// <select data-search> otomatis tampil sebagai dropdown yang bisa dicari.
+// Select aslinya tetap ada (tersembunyi), jadi FormData & event change tetap jalan seperti biasa.
+let ssOpen = null;
+function closeSS(focusBtn = false) {
+  if (!ssOpen) return; const { panel, btn, off } = ssOpen; ssOpen = null;
+  panel.remove(); off(); btn.setAttribute('aria-expanded', 'false'); if (focusBtn) btn.focus();
+}
+export function enhanceSelect(sel) {
+  if (sel.dataset.ssDone) return; sel.dataset.ssDone = '1';
+  const btn = document.createElement('button'); btn.type = 'button';
+  btn.className = sel.className + ' ss-btn'; btn.style.cssText = sel.style.cssText;
+  btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+  btn.setAttribute('aria-label', sel.getAttribute('aria-label') || 'Pilih');
+  const sync = () => { const o = sel.selectedOptions[0]; btn.innerHTML = `<span class="ss-val">${esc(o ? o.textContent : '')}</span>${icon('down', 14)}`; btn.classList.toggle('ss-empty', !sel.value); };
+  sel.hidden = true; sel.tabIndex = -1; sel.after(btn); sync();
+  sel.addEventListener('change', sync);
+  btn.addEventListener('click', () => (ssOpen?.btn === btn ? closeSS() : open()));
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); open(e.key); }
+  });
+  function open(awal = '') {
+    closeSS(); sync();
+    const panel = document.createElement('div'); panel.className = 'ss-panel';
+    panel.innerHTML = `<div class="ss-search">${icon('search', 15)}<input type="text" placeholder="Ketik untuk mencari…" aria-label="Cari pilihan" autocomplete="off"></div><div class="ss-list" role="listbox"></div>`;
+    const inp = $('input', panel); const list = $('.ss-list', panel);
+    let items = []; let act = 0;
+    const paint = () => $$('.ss-opt', list).forEach((el, i) => { el.classList.toggle('act', i === act); if (i === act) el.scrollIntoView({ block: 'nearest' }); });
+    const render = () => {
+      const q = inp.value.trim().toLowerCase();
+      items = [...sel.options].filter((o) => (q ? o.value !== '' && o.textContent.toLowerCase().includes(q) : true));
+      act = Math.max(0, items.findIndex((o) => o.value === sel.value && (q === '' || o.value !== '')));
+      list.innerHTML = items.length ? items.map((o, i) => `<div class="ss-opt ${o.value === '' ? 'ss-ph' : ''} ${o.value === sel.value ? 'sel' : ''}" role="option" data-i="${i}" aria-selected="${o.value === sel.value}">${esc(o.textContent)}</div>`).join('') : '<div class="ss-none">Tidak ditemukan</div>';
+      paint();
+    };
+    const pick = (o) => { if (!o) return; const ubah = sel.value !== o.value; sel.value = o.value; sync(); closeSS(true); if (ubah) sel.dispatchEvent(new Event('change', { bubbles: true })); };
+    list.addEventListener('mousedown', (e) => { const el = e.target.closest('.ss-opt'); if (el) { e.preventDefault(); pick(items[+el.dataset.i]); } });
+    inp.addEventListener('input', render);
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); act = Math.min(items.length - 1, act + 1); paint(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); act = Math.max(0, act - 1); paint(); }
+      else if (e.key === 'Enter') { e.preventDefault(); pick(items[act]); }
+      else if (e.key === 'Escape' || e.key === 'Tab') { e.stopPropagation(); if (e.key === 'Escape') e.preventDefault(); closeSS(e.key === 'Escape'); }
+    });
+    document.body.append(panel);
+    const r = btn.getBoundingClientRect(); const w = Math.max(r.width, 240);
+    panel.style.width = w + 'px'; panel.style.left = Math.min(r.left, innerWidth - w - 8) + 'px';
+    if (innerHeight - r.bottom < 300 && r.top > innerHeight - r.bottom) panel.style.bottom = (innerHeight - r.top + 4) + 'px'; else panel.style.top = (r.bottom + 4) + 'px';
+    const outside = (e) => { if (!panel.contains(e.target) && e.target !== btn && !btn.contains(e.target)) closeSS(); };
+    const onScroll = (e) => { if (!panel.contains(e.target)) closeSS(); };
+    document.addEventListener('mousedown', outside, true); window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', closeSS);
+    const off = () => { document.removeEventListener('mousedown', outside, true); window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', closeSS); };
+    ssOpen = { panel, btn, off }; btn.setAttribute('aria-expanded', 'true');
+    inp.value = awal; render(); inp.focus();
+  }
+}
+new MutationObserver(() => {
+  if (ssOpen && !ssOpen.btn.isConnected) closeSS();
+  $$('select[data-search]:not([data-ss-done])').forEach(enhanceSelect);
+}).observe(document.documentElement, { childList: true, subtree: true });

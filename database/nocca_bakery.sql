@@ -204,6 +204,7 @@ CREATE TABLE PesananHeader (
     TotalHarga NUMERIC(14,2) NOT NULL DEFAULT 0 CHECK (TotalHarga >= 0),
     CatatanStatus TEXT,
     CreatedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    LokasiPengiriman TEXT NULL, -- alamat / link Google Maps tujuan kirim; kosong bila diambil sendiri
     PRIMARY KEY (PesananID),
     CONSTRAINT chk_pesanan_tanggal_kirim CHECK (TanggalKirimAmbil >= TanggalPesan),
     FOREIGN KEY (PihakID) REFERENCES MsPelangganMitra (PihakID) ON DELETE RESTRICT,

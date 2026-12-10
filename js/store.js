@@ -51,7 +51,7 @@ const COLS = ['UserID', 'UserNama', 'Username', 'PasswordHash', 'UserRole', 'Cre
   'NomorKloter', 'JumlahResepDibuat', 'QtyLayakJual', 'QtyGagal', 'EstimasiHppPerUnit', 'MutasiID', 'JenisMutasi', 'QtyGram', 'TanggalOperasional',
   'EventID', 'EventNama', 'TanggalMulai', 'TanggalSelesai', 'PihakID', 'PihakNama', 'TipePihak', 'NoWa', 'Alamat', 'PesananID', 'JenisKanal',
   'TanggalPesan', 'TanggalKirimAmbil', 'StatusPesanan', 'TotalHarga', 'CatatanStatus', 'PesananDetailID', 'QtyPesanAtauTitip', 'QtyTerjual',
-  'QtyReturSisa', 'HargaSatuanSaatItu', 'Subtotal', 'RencanaKloter'];
+  'QtyReturSisa', 'HargaSatuanSaatItu', 'Subtotal', 'RencanaKloter', 'LokasiPengiriman'];
 const NAME = Object.fromEntries(COLS.map((c) => [c.toLowerCase(), c]));
 const fromDb = (r) => { const o = {}; for (const [k, v] of Object.entries(r)) o[NAME[k] || k] = (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) ? v.slice(0, 19).replace('T', ' ') : v; return o; };
 const toDb = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k.toLowerCase(), v === undefined ? null : v]));
@@ -460,12 +460,12 @@ export const STATUS_LABEL = { dipesan: 'Dipesan', diproduksi: 'Diproduksi', diki
 export const STATUS_CLS = { dipesan: 'b-gray', diproduksi: 'b-caramel', dikirim: 'b-blue', selesai: 'b-green' };
 export function eventUntuk(tanggal) { return db.MsEventMusiman.find((e) => tanggal >= addDays(e.TanggalMulai, 0) && tanggal <= e.TanggalSelesai); }
 
-export function buatPesanan({ PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID, lines }, userId) {
+export function buatPesanan({ PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID, LokasiPengiriman, lines }, userId) {
   if (!PihakID) throw new Error('Pilih pelanggan / mitra.');
   if (!TanggalKirimAmbil || TanggalKirimAmbil < TanggalPesan) throw new Error('Tanggal kirim/ambil harus ≥ tanggal pesan.');
   const valid = lines.filter((l) => l.ProdukID && Number(l.qty) > 0);
   if (!valid.length) throw new Error('Tambahkan minimal satu produk.');
-  const h = insert('PesananHeader', { PihakID, EventID: EventID || null, UserID: userId, JenisKanal, TanggalPesan, TanggalKirimAmbil, StatusPesanan: 'dipesan', TotalHarga: 0, CreatedAt: nowTs() });
+  const h = insert('PesananHeader', { PihakID, EventID: EventID || null, UserID: userId, JenisKanal, TanggalPesan, TanggalKirimAmbil, StatusPesanan: 'dipesan', TotalHarga: 0, CreatedAt: nowTs(), LokasiPengiriman: LokasiPengiriman?.trim() || null });
   for (const l of valid) {
     const harga = Number(l.harga); const qty = parseInt(l.qty, 10);
     insert('PesananDetail', { PesananID: h.PesananID, ProdukID: l.ProdukID, BatchProdukID: null, QtyPesanAtauTitip: qty, QtyTerjual: JenisKanal === 'pesanan_online' ? qty : 0,
@@ -479,14 +479,14 @@ export function bisaDiubah(pid) {
   const h = byId('PesananHeader', pid);
   return !!h && h.StatusPesanan === 'dipesan' && detailPesanan(pid).every((d) => !d.BatchProdukID);
 }
-export function ubahPesanan(pid, { PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID, lines }) {
+export function ubahPesanan(pid, { PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID, LokasiPengiriman, lines }) {
   if (!bisaDiubah(pid)) throw new Error('Hanya pesanan berstatus Dipesan yang belum diproduksi yang bisa diubah.');
   if (!PihakID) throw new Error('Pilih pelanggan / mitra.');
   if (!TanggalKirimAmbil || TanggalKirimAmbil < TanggalPesan) throw new Error('Tanggal kirim/ambil harus ≥ tanggal pesan.');
   const valid = lines.filter((l) => l.ProdukID && Number(l.qty) > 0);
   if (!valid.length) throw new Error('Pesanan minimal berisi satu produk.');
   const h = byId('PesananHeader', pid);
-  Object.assign(h, { PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID: EventID || null });
+  Object.assign(h, { PihakID, JenisKanal, TanggalPesan, TanggalKirimAmbil, EventID: EventID || null, LokasiPengiriman: LokasiPengiriman?.trim() || null });
   db.PesananDetail = db.PesananDetail.filter((d) => d.PesananID !== pid);
   for (const l of valid) {
     const harga = Number(l.harga); const qty = parseInt(l.qty, 10);
@@ -531,6 +531,34 @@ export function catatTerjualRetur(detailId, terjual, retur) {
   if (terjual + retur > d.QtyPesanAtauTitip) throw new Error(`Terjual + retur melebihi qty titip (${d.QtyPesanAtauTitip}).`);
   d.QtyTerjual = terjual; d.QtyReturSisa = retur; d.Subtotal = r2(terjual * d.HargaSatuanSaatItu);
   hitungTotal(d.PesananID); save();
+}
+// Hapus retur titip jual: qty retur semua item dikembalikan ke 0 (qty terjual & omzet tetap).
+export function hapusRetur(pid) {
+  const det = detailPesanan(pid).filter((d) => d.QtyReturSisa > 0);
+  if (!det.length) throw new Error('Pesanan ini belum punya catatan retur.');
+  const h = byId('PesananHeader', pid);
+  if (h.StatusPesanan === 'selesai' && detailPesanan(pid).some((d) => d.QtyTerjual === 0 && d.QtyReturSisa > 0)) throw new Error('Pesanan sudah Selesai dan ada item yang hanya berisi retur. Mundurkan status ke Dikirim dulu sebelum menghapus retur.');
+  for (const d of det) d.QtyReturSisa = 0;
+  save(); return det.length;
+}
+
+// Link Google Maps dari alamat bebas atau link maps yang ditempel
+export function mapsLink(lokasi) {
+  const v = String(lokasi || '').trim(); if (!v) return null;
+  return /^https?:\/\//i.test(v) ? v : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
+}
+
+// Sisa pcs produksi = qty layak jual batch − pcs pesanan yang memakai batch itu
+export function sisaBatch(b) {
+  return b.QtyLayakJual - db.PesananDetail.filter((d) => d.BatchProdukID === b.BatchProdukID).reduce((s, d) => s + d.QtyPesanAtauTitip, 0);
+}
+// Sisa dari hari produksi terakhir sebelum `tanggal` untuk satu produk (semua kloter hari itu)
+export function sisaSebelumnya(produkId, tanggal) {
+  const lalu = db.ProduksiBatch.filter((b) => b.ProdukID === produkId && b.TanggalProduksi < tanggal);
+  if (!lalu.length) return null;
+  const tgl = lalu.reduce((m, b) => (b.TanggalProduksi > m ? b.TanggalProduksi : m), '');
+  const batches = lalu.filter((b) => b.TanggalProduksi === tgl);
+  return { tanggal: tgl, batches, sisa: batches.reduce((s, b) => s + sisaBatch(b), 0), expired: batches.reduce((m, b) => (b.TanggalExpired > m ? b.TanggalExpired : m), '') };
 }
 
 // ---------- titip jual yang mendekati expired ----------

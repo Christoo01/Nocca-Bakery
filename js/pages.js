@@ -26,6 +26,7 @@ const kpi = (label, ic, value, foot = '', cls = '') => `<div class="kpi"><div cl
 const delta = (now, prev) => { if (!prev) return '<span class="muted">tanpa pembanding</span>'; const p = (now - prev) / prev * 100; return `<span class="${p >= 0 ? 'delta-up' : 'delta-down'}">${icon(p >= 0 ? 'up' : 'down', 14)} ${st.fmtPct(Math.abs(p))}</span>`; };
 // nomor WA → link wa.me yang langsung membuka chat WhatsApp
 const waHtml = (no) => { const u = st.waLink(no); return u ? `<a href="${u}" target="_blank" rel="noopener" class="wa" title="Chat WhatsApp ${esc(no)}">${icon('phone', 14)}${esc(no)}</a>` : `<span class="muted">${esc(no || '–')}</span>`; };
+const mapsHtml = (lok, short = false) => { const u = st.mapsLink(lok); return u ? `<a href="${esc(u)}" target="_blank" rel="noopener" class="maps" data-stop title="Buka di Google Maps">${icon('pin', 14)}${short ? 'Maps' : esc(lok)}</a>` : `<span class="muted">–</span>`; };
 const itemsText = (pid) => st.detailPesanan(pid).map((d) => `${esc(st.produk(d.ProdukID).ProdukNama)} × ${d.QtyPesanAtauTitip}`).join(', ');
 const kloterSet = (pid) => [...new Set(st.detailPesanan(pid).map((d) => d.RencanaKloter || 1))].sort();
 
@@ -118,11 +119,12 @@ export function pesanan() {
     <span class="spacer" style="flex:1"></span>
     <div class="seg" role="group" aria-label="Tampilan">${[['tabel', 'Tabel'], ['kanban', 'Kanban']].map(([v, l]) => `<button type="button" data-view="${v}" class="${S.psView === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
 
-  const table = shown.length ? `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Kirim / ambil</th><th>Pelanggan / mitra</th><th>Produk</th><th>Kloter</th><th class="num">Nilai</th><th>Status</th></tr></thead><tbody>
+  const table = shown.length ? `<div class="table-wrap"><table><thead><tr><th>ID</th><th>Kirim / ambil</th><th>Pelanggan / mitra</th><th>Produk</th><th>Kloter</th><th class="num">Nilai</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
     ${shown.map((h) => `<tr class="clickable" data-open="${h.PesananID}"><td class="mono">${h.PesananID}</td><td>${st.fmtTgl(h.TanggalKirimAmbil)}${h.EventID ? `<span class="sub">${esc(st.byId('MsEventMusiman', h.EventID).EventNama)}</span>` : ''}</td>
-      <td><b>${esc(st.pihak(h.PihakID).PihakNama)}</b><span class="sub">${kanalBadge(h.JenisKanal)}</span></td><td class="small">${itemsText(h.PesananID)}</td>
+      <td><b>${esc(st.pihak(h.PihakID).PihakNama)}</b><span class="sub">${kanalBadge(h.JenisKanal)}${h.LokasiPengiriman ? ' ' + mapsHtml(h.LokasiPengiriman, true) : ''}</span></td><td class="small">${itemsText(h.PesananID)}</td>
       <td><div class="pill-row">${kloterSet(h.PesananID).map(kloterBadge).join('')}</div></td>
-      <td class="num">${st.fmtRp(h.JenisKanal === 'titip_jual' && h.StatusPesanan !== 'selesai' ? st.nilaiPesanan(h.PesananID) : h.TotalHarga)}${h.JenisKanal === 'titip_jual' && h.StatusPesanan !== 'selesai' ? '<span class="sub">nilai titip</span>' : ''}</td><td>${statusBadge(h.StatusPesanan)}</td></tr>`).join('')}
+      <td class="num">${st.fmtRp(h.JenisKanal === 'titip_jual' && h.StatusPesanan !== 'selesai' ? st.nilaiPesanan(h.PesananID) : h.TotalHarga)}${h.JenisKanal === 'titip_jual' && h.StatusPesanan !== 'selesai' ? '<span class="sub">nilai titip</span>' : ''}</td><td>${statusBadge(h.StatusPesanan)}</td>
+      <td>${st.bisaDiubah(h.PesananID) ? `<button type="button" class="btn btn-sm" data-edit="${h.PesananID}" aria-label="Ubah pesanan ${h.PesananID}">${icon('edit', 15)}Edit</button>` : `<span class="small muted" title="Hanya pesanan Dipesan yang belum diproduksi yang bisa diubah">terkunci</span>`}</td></tr>`).join('')}
     </tbody></table></div>${list.length > shown.length ? `<div class="empty small">Menampilkan 200 dari ${list.length} pesanan — persempit filter.</div>` : ''}` : empty('Tidak ada pesanan untuk filter ini.');
 
   const kanban = `<div class="kanban">${st.STATUS.map((s) => { const col = shown.filter((h) => h.StatusPesanan === s).slice(0, 40); return `<div class="kcol"><h3>${statusBadge(s)}<span class="muted">${shown.filter((h) => h.StatusPesanan === s).length}</span></h3>
@@ -138,6 +140,8 @@ export function pesanan() {
       $$('[data-view]', root).forEach((b) => b.onclick = () => { S.psView = b.dataset.view; rerender(); });
       $$('[data-f]', root).forEach((s) => s.onchange = () => { S[s.dataset.f] = s.value; rerender(); });
       const q = $('[data-q]', root); let tm; q.oninput = () => { clearTimeout(tm); tm = setTimeout(() => { S.psQ = q.value; rerender(); requestAnimationFrame(() => { const n = $('[data-q]'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }); }, 250); };
+      $$('[data-edit]', root).forEach((b) => b.onclick = (e) => { e.stopPropagation(); pesananFormModal(b.dataset.edit); });
+      $$('[data-stop]', root).forEach((a) => a.addEventListener('click', (e) => e.stopPropagation()));
       $$('[data-open]', root).forEach((b) => { b.onclick = () => detailPesananModal(b.dataset.open); b.onkeydown = (e) => { if (e.key === 'Enter') detailPesananModal(b.dataset.open); }; });
       document.querySelector('[data-new]')?.addEventListener('click', pesananBaruModal);
     },
@@ -163,7 +167,7 @@ function pesananBaruModal() { pesananFormModal(); }
 function pesananFormModal(pid = null) {
   const t = T(); const edit = pid ? st.byId('PesananHeader', pid) : null; const det = edit ? st.detailPesanan(pid) : [];
   const prods = D().MsProduk.filter((p) => p.IsActive || det.some((d) => d.ProdukID === p.ProdukID));
-  const lineHtml = (i, d = {}) => `<tr data-line><td><select class="input input-sm" name="p${i}" aria-label="Produk"><option value="">Pilih produk…</option>${options(prods, d.ProdukID || '', 'ProdukID', (p) => p.ProdukNama)}</select></td>
+  const lineHtml = (i, d = {}) => `<tr data-line><td><select class="input input-sm" name="p${i}" aria-label="Produk" data-search><option value="">Pilih produk…</option>${options(prods, d.ProdukID || '', 'ProdukID', (p) => p.ProdukNama)}</select></td>
     <td><input class="input input-sm num" name="q${i}" type="number" min="1" step="1" style="width:80px" value="${d.QtyPesanAtauTitip ?? ''}" aria-label="Qty"></td>
     <td><input class="input input-sm num" name="h${i}" type="number" min="0" step="500" style="width:110px" value="${d.HargaSatuanSaatItu ?? ''}" aria-label="Harga satuan"></td>
     <td><select class="input input-sm" name="k${i}" style="width:76px" aria-label="Kloter"><option value="1">K1</option><option value="2" ${d.RencanaKloter === 2 ? 'selected' : ''}>K2</option></select></td>
@@ -173,10 +177,11 @@ function pesananFormModal(pid = null) {
   const kanal = edit?.JenisKanal || 'pesanan_online';
   modal({ title: edit ? `Ubah pesanan ${pid}` : 'Pesanan baru', wide: true, submitLabel: edit ? 'Simpan perubahan' : 'Simpan pesanan', body: `
     <div class="form-grid">
-      ${field('Pelanggan / mitra', `<select class="input" name="PihakID" required><option value="">Pilih…</option>${options(D().MsPelangganMitra, edit?.PihakID || '', 'PihakID', (p) => `${p.PihakNama} (${p.TipePihak === 'mitra_titip_jual' ? 'mitra' : 'online'})`)}</select>`)}
+      ${field('Pelanggan / mitra', `<select class="input" name="PihakID" required data-search aria-label="Pelanggan / mitra"><option value="">Pilih…</option>${options(D().MsPelangganMitra, edit?.PihakID || '', 'PihakID', (p) => `${p.PihakNama} (${p.TipePihak === 'mitra_titip_jual' ? 'mitra' : 'online'})`)}</select>`)}
       ${field('Kanal', `<select class="input" name="JenisKanal"><option value="pesanan_online" ${kanal === 'pesanan_online' ? 'selected' : ''}>Pesanan online</option><option value="titip_jual" ${kanal === 'titip_jual' ? 'selected' : ''}>Titip jual</option></select>`, 'Otomatis dari tipe pihak, bisa diubah')}
       ${field('Tanggal pesan', `<input class="input" type="date" name="TanggalPesan" value="${edit?.TanggalPesan || t}">`)}
       ${field('Tanggal kirim / ambil', `<input class="input" type="date" name="TanggalKirimAmbil" value="${edit?.TanggalKirimAmbil || st.addDays(t, 1)}" ${edit ? '' : `min="${t}"`}>`)}
+      <div class="field span-2"><label for="lok">Lokasi pengiriman</label><div class="row" style="flex-wrap:nowrap"><input class="input" id="lok" name="LokasiPengiriman" value="${esc(edit?.LokasiPengiriman || '')}" placeholder="Alamat lengkap atau tempel link Google Maps" style="flex:1"><a class="btn btn-sm" data-cekmaps target="_blank" rel="noopener">${icon('pin', 15)}Cek di Maps</a></div><span class="help">Otomatis terisi alamat pelanggan; bisa diganti atau dikosongkan jika diambil sendiri.</span></div>
       ${field('Event hari raya', `<select class="input" name="EventID"><option value="">Tidak ada</option>${options(D().MsEventMusiman, edit?.EventID || '', 'EventID', (e) => e.EventNama)}</select>`, '<span data-evhint></span>')}
     </div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:12px"><table><thead><tr><th>Produk</th><th class="num">Qty (pcs)</th><th class="num">Harga satuan</th><th>Kloter</th><th class="num">Subtotal</th><th></th></tr></thead>
@@ -196,7 +201,10 @@ function pesananFormModal(pid = null) {
       $$('input', tr).forEach((i) => (i.oninput = recalc));
       $('[data-rm]', tr).onclick = () => { if ($$('[data-line]', f).length > 1) { tr.remove(); recalc(); } };
     });
-    f.PihakID.onchange = () => { const p = st.pihak(f.PihakID.value); if (p) f.JenisKanal.value = p.TipePihak === 'mitra_titip_jual' ? 'titip_jual' : 'pesanan_online'; recalc(); };
+    let alamatLama = st.pihak(f.PihakID.value)?.Alamat || '';
+    const cekMaps = () => { const u = st.mapsLink(f.LokasiPengiriman.value); const a = $('[data-cekmaps]', f); a.href = u || '#'; a.style.opacity = u ? '' : '.5'; a.style.pointerEvents = u ? '' : 'none'; };
+    f.PihakID.onchange = () => { const p = st.pihak(f.PihakID.value); if (p) { f.JenisKanal.value = p.TipePihak === 'mitra_titip_jual' ? 'titip_jual' : 'pesanan_online'; if (!f.LokasiPengiriman.value.trim() || f.LokasiPengiriman.value === alamatLama) f.LokasiPengiriman.value = p.Alamat || ''; alamatLama = p.Alamat || ''; } cekMaps(); recalc(); };
+    f.LokasiPengiriman.oninput = cekMaps; cekMaps();
     f.JenisKanal.onchange = recalc; f.TanggalKirimAmbil.onchange = evHint; evHint();
     $('[data-add]', f).onclick = () => { $('[data-lines]', f).insertAdjacentHTML('beforeend', lineHtml(n++)); bind(); };
     bind(); recalc();
@@ -224,13 +232,14 @@ export function detailPesananModal(pid) {
       <div><div class="muted">Pelanggan / mitra</div><b>${esc(p.PihakNama)}</b><div>${waHtml(p.NoWa)}</div></div>
       <div><div class="muted">Tanggal pesan</div><b>${st.fmtTgl(h.TanggalPesan)}</b></div>
       <div><div class="muted">Kirim / ambil</div><b>${st.fmtTgl(h.TanggalKirimAmbil)}</b></div>
-      <div><div class="muted">Total ${titip ? '(dari qty terjual)' : ''}</div><b class="num">${st.fmtRp(h.TotalHarga)}</b></div></div>
+      <div><div class="muted">Total ${titip ? '(dari qty terjual)' : ''}</div><b class="num">${st.fmtRp(h.TotalHarga)}</b></div>
+      <div class="span-2"><div class="muted">Lokasi pengiriman</div>${h.LokasiPengiriman ? `<b>${esc(h.LokasiPengiriman)}</b><div>${mapsHtml(h.LokasiPengiriman, true)}</div>` : '<span class="muted">Belum diisi (diambil sendiri)</span>'}</div></div>
     <div class="table-wrap" style="border:1px solid var(--border);border-radius:12px"><table><thead><tr><th>Produk</th><th>Kloter</th><th>Batch produksi</th><th class="num">${titip ? 'Qty titip' : 'Qty'}</th>${bisaRetur ? '<th class="num">Terjual</th><th class="num">Retur / sisa</th>' : ''}<th class="num">Harga</th><th class="num">Subtotal</th></tr></thead><tbody>
       ${det.map((d) => { const bp = d.BatchProdukID && st.byId('ProduksiBatch', d.BatchProdukID); return `<tr><td><b>${esc(st.produk(d.ProdukID).ProdukNama)}</b></td><td>${kloterBadge(d.RencanaKloter || 1)}</td>
         <td>${bp ? `<span class="mono">${bp.BatchProdukID}</span><span class="sub">exp ${st.fmtTgl(bp.TanggalExpired)}</span>` : '<span class="muted small">belum diproduksi</span>'}</td><td class="num">${d.QtyPesanAtauTitip}</td>
         ${bisaRetur ? `<td class="num"><input class="input input-sm num" style="width:76px" type="number" min="0" name="t_${d.PesananDetailID}" value="${d.QtyTerjual}" aria-label="Terjual"></td><td class="num"><input class="input input-sm num" style="width:76px" type="number" min="0" name="r_${d.PesananDetailID}" value="${d.QtyReturSisa}" aria-label="Retur"></td>` : ''}
         <td class="num">${st.fmtRp(d.HargaSatuanSaatItu)}</td><td class="num">${st.fmtRp(d.Subtotal)}</td></tr>`; }).join('')}</tbody></table></div>
-    ${bisaRetur ? '<div class="small muted">Terjual + retur ≤ qty titip. Subtotal titip jual = qty terjual × harga satuan saat itu.</div>' : ''}
+    ${bisaRetur ? `<div class="row"><span class="small muted">Terjual + retur ≤ qty titip. Subtotal titip jual = qty terjual × harga satuan saat itu.</span>${det.some((d) => d.QtyReturSisa > 0) ? `<button type="button" class="btn btn-sm btn-danger right" data-hapusretur>${icon('trash', 15)}Hapus retur</button>` : ''}</div>` : ''}
     <hr class="sep"><div class="row"><b>Status:</b>${st.STATUS.map((s, j) => `<span class="badge ${j <= i ? st.STATUS_CLS[s] : 'b-gray'}" style="opacity:${j <= i ? 1 : .5}">${j < i ? '✓ ' : ''}${st.STATUS_LABEL[s]}</span>${j < 3 ? icon('right', 14, 'style="color:var(--muted)"') : ''}`).join('')}
       <span class="right row">${st.bisaDiubah(pid) ? `<button type="button" class="btn btn-sm btn-danger" data-hapus>${icon('trash', 15)}Hapus</button><button type="button" class="btn btn-sm" data-ubah>${icon('edit', 15)}Ubah pesanan</button>` : ''}${i > 0 ? '<button type="button" class="btn btn-sm" data-back>Mundurkan</button>' : ''}${next ? `<button type="button" class="btn btn-sm btn-accent" data-next>Tandai ${st.STATUS_LABEL[next]}</button>` : ''}</span></div>`,
     onMount(f, close) {
@@ -242,6 +251,18 @@ export function detailPesananModal(pid) {
           onSubmit: () => { st.hapusPesanan(pid); toast(`Pesanan ${pid} dihapus.`); } });
       });
       $('[data-ubah]', f)?.addEventListener('click', () => { close(); pesananFormModal(pid); });
+      $('[data-hapusretur]', f)?.addEventListener('click', () => {
+        const ret = det.filter((d) => d.QtyReturSisa > 0);
+        const daftar = ret.map((d) => `${esc(st.produk(d.ProdukID).ProdukNama)}: <b>${d.QtyReturSisa} pcs</b>`).join('<br>');
+        close();
+        // Konfirmasi 1
+        modal({ title: `Hapus retur ${pid}?`, danger: true, submitLabel: 'Lanjut', body: `<p>Catatan retur titip jual <b>${esc(p.PihakNama)}</b> berikut akan dikosongkan (diubah ke 0):</p><div class="alert alert-warn">${icon('alert')}<div>${daftar}</div></div><p class="small muted">Qty terjual dan omzet tidak berubah.</p>`,
+          onSubmit: () => {
+            // Konfirmasi 2 (double konfirmasi)
+            setTimeout(() => modal({ title: 'Konfirmasi terakhir', danger: true, submitLabel: 'Ya, hapus retur', body: `<p>Yakin ingin menghapus retur pesanan <b class="mono">${pid}</b>? Data retur yang dihapus tidak bisa dikembalikan.</p>${field('Ketik HAPUS untuk mengonfirmasi', '<input class="input" name="konf" autocomplete="off" placeholder="HAPUS">')}`,
+              onSubmit: (mf) => { if (mf.konf.value.trim().toUpperCase() !== 'HAPUS') throw new Error('Ketik HAPUS untuk mengonfirmasi.'); st.hapusRetur(pid); toast(`Retur ${pid} dihapus.`); setTimeout(() => detailPesananModal(pid), 0); } }), 0);
+          } });
+      });
       $('[data-back]', f)?.addEventListener('click', () => {
         const prev = st.STATUS_LABEL[st.STATUS[i - 1]];
         close();
@@ -262,8 +283,10 @@ export function produksi() {
   const step = !rk.length ? 0 : isianPerlu.length ? 2 : semuaSudah ? 4 : 3;
   const steps = [['Rekap resep', `${rk.length} kelompok produk × kloter`], ['Masak isian', isianPerlu.length ? `${isianPerlu.length} isian perlu dimasak` : 'isian siap'], ['Eksekusi kloter', semuaSudah ? 'semua kloter selesai' : `${rk.filter((g) => !g.sudah).length} belum dieksekusi`]];
 
-  const rekapTbl = rk.length ? `<div class="table-wrap"><table><thead><tr><th>Kloter</th><th>Produk</th><th class="num">Pcs pesanan</th><th class="num">Cadangan</th><th class="num">Target</th><th class="num">Hasil / resep</th><th class="num">Jumlah resep</th><th>Status</th></tr></thead><tbody>
+  const sisaHtml = (s, tgl) => !s ? '<span class="muted">–</span>' : `<b class="${s.sisa > 0 ? '' : 'muted'}">${s.sisa} pcs</b><span class="sub">dari ${st.fmtTglS(s.tanggal)}${s.sisa > 0 ? (s.expired < tgl ? ' · expired' : ` · exp ${st.fmtTglS(s.expired)}`) : ''}</span>`;
+  const rekapTbl = rk.length ? `<div class="table-wrap"><table><thead><tr><th>Kloter</th><th>Produk</th><th class="num">Pcs pesanan</th><th class="num" title="Sisa = layak jual − pcs pesanan pada hari produksi terakhir sebelumnya">Sisa produksi sebelumnya</th><th class="num">Cadangan</th><th class="num">Target</th><th class="num">Hasil / resep</th><th class="num">Jumlah resep</th><th>Status</th></tr></thead><tbody>
     ${rk.map((g) => `<tr><td>${kloterBadge(g.kloter)}</td><td><b>${esc(st.produk(g.ProdukID).ProdukNama)}</b><span class="sub">${g.pesanan.length} pesanan</span></td><td class="num">${g.pcs}</td>
+      <td class="num">${sisaHtml(st.sisaSebelumnya(g.ProdukID, t), t)}</td>
       <td class="num">${g.sudah ? g.cadangan : `<input class="input input-sm num" type="number" min="0" step="1" style="width:76px" value="${g.cadangan}" data-cad="${g.ProdukID}|${g.kloter}" aria-label="Cadangan pcs">`}</td>
       <td class="num"><b>${g.target}</b></td><td class="num">${g.resep?.HasilPerResepPcs ?? '–'}</td><td class="num"><b>${g.jumlahResep}</b></td>
       <td>${g.sudah ? badge(`Selesai · ${g.qtyDibuat} pcs`, 'b-green') : badge('Belum', 'b-gray')}</td></tr>`).join('')}</tbody></table></div>` : empty('Tidak ada pesanan untuk tanggal ini.');
@@ -293,8 +316,8 @@ export function produksi() {
         ${card('Kebutuhan bahan mentah (sisa)', 'scale', bahanTbl, { flush: true, hint: 'termasuk turunan isian' })}
       </div>
       ${card('3. Eksekusi produksi per kloter', 'chef', kloterCards ? `<div class="grid grid-2">${kloterCards}</div>` : empty('Tidak ada kloter terjadwal.'), { hint: isianPerlu.length ? 'Masak isian dulu — eksekusi terkunci jika isian/stok kurang' : '' })}
-      ${card('Batch produksi terakhir', 'package', recent.length ? `<div class="table-wrap"><table><thead><tr><th>Batch</th><th>Tanggal</th><th>Produk</th><th class="num">Resep</th><th class="num">Layak</th><th class="num">Gagal</th><th>Expired</th><th class="num">HPP / unit</th></tr></thead><tbody>
-        ${recent.map((b) => `<tr><td class="mono">${b.BatchProdukID}</td><td>${st.fmtTgl(b.TanggalProduksi)} ${kloterBadge(b.NomorKloter)}</td><td>${esc(st.produk(b.ProdukID).ProdukNama)}</td><td class="num">${b.JumlahResepDibuat}</td><td class="num">${b.QtyLayakJual}</td><td class="num">${b.QtyGagal}</td><td>${st.fmtTgl(b.TanggalExpired)}</td><td class="num">${st.fmtRp(b.EstimasiHppPerUnit)}</td></tr>`).join('')}</tbody></table></div>` : empty('Belum ada produksi.'), { flush: true })}`,
+      ${card('Batch produksi terakhir', 'package', recent.length ? `<div class="table-wrap"><table><thead><tr><th>Batch</th><th>Tanggal</th><th>Produk</th><th class="num">Resep</th><th class="num">Layak</th><th class="num">Gagal</th><th class="num" title="Layak jual − pcs pesanan yang memakai batch ini">Sisa</th><th>Expired</th><th class="num">HPP / unit</th></tr></thead><tbody>
+        ${recent.map((b) => `<tr><td class="mono">${b.BatchProdukID}</td><td>${st.fmtTgl(b.TanggalProduksi)} ${kloterBadge(b.NomorKloter)}</td><td>${esc(st.produk(b.ProdukID).ProdukNama)}</td><td class="num">${b.JumlahResepDibuat}</td><td class="num">${b.QtyLayakJual}</td><td class="num">${b.QtyGagal}</td><td class="num">${((x) => x > 0 ? badge(x + ' pcs', 'b-caramel') : '<span class="muted">0</span>')(st.sisaBatch(b))}</td><td>${st.fmtTgl(b.TanggalExpired)}</td><td class="num">${st.fmtRp(b.EstimasiHppPerUnit)}</td></tr>`).join('')}</tbody></table></div>` : empty('Belum ada produksi.'), { flush: true })}`,
     mount(root) {
       document.querySelector('[data-tgl]').onchange = (e) => { S.prodTanggal = e.target.value; rerender(); };
       $$('[data-cad]', root).forEach((i) => i.onchange = () => { const [p, k] = i.dataset.cad.split('|'); st.setCadangan(t, p, Number(k), i.value); });
@@ -360,7 +383,7 @@ export function belanja() {
     const mentah = D().MsBahanBaku.filter((b) => b.TipeBahan === 'mentah'); S.supBahan ||= mentah[0].BahanID;
     const hs = st.hargaSupplier(S.supBahan); const colors = ['#6E3A1C', '#C8894B', '#4A6FA5', '#2F855A'];
     const series = hs.map((h, i) => ({ name: st.supplier(h.SupplierID).SupplierNama, color: colors[i % 4], points: h.list.map((x) => ({ x: x.tanggal, y: x.harga })) }));
-    body = `<div class="grid grid-main">${card('Perbandingan harga per gram', 'scale', `<div style="padding:14px 20px;border-bottom:1px solid var(--border)" class="toolbar"><label class="row small"><span class="muted">Bahan</span><select class="input input-sm" style="width:260px" data-sb>${options(mentah, S.supBahan, 'BahanID', (b) => b.BahanNama)}</select></label></div>
+    body = `<div class="grid grid-main">${card('Perbandingan harga per gram', 'scale', `<div style="padding:14px 20px;border-bottom:1px solid var(--border)" class="toolbar"><label class="row small"><span class="muted">Bahan</span><select class="input input-sm" style="width:260px" data-sb data-search aria-label="Bahan">${options(mentah, S.supBahan, 'BahanID', (b) => b.BahanNama)}</select></label></div>
       ${hs.length ? `<div class="table-wrap"><table><thead><tr><th>Supplier</th><th class="num">Harga/g terakhir</th><th class="num">Rata-rata 90 hari</th><th class="num">Terendah</th><th>Beli terakhir</th></tr></thead><tbody>
       ${hs.map((h, i) => `<tr><td><b>${esc(st.supplier(h.SupplierID).SupplierNama)}</b> ${i === 0 ? badge('Termurah', 'b-green') : `<span class="sub">+${st.fmtPct((h.terakhir / hs[0].terakhir - 1) * 100)} dari termurah</span>`}</td>
         <td class="num"><b>${st.fmtRpG(h.terakhir)}</b><span class="sub">${st.fmtRp(h.terakhir * 1000)}/kg</span></td><td class="num">${h.rata90 ? st.fmtRpG(h.rata90) : '–'}</td><td class="num">${st.fmtRpG(h.min)}</td><td>${st.fmtTgl(h.tanggalTerakhir)}</td></tr>`).join('')}</tbody></table></div>
@@ -387,7 +410,7 @@ export function belanja() {
 
 function belanjaModal(prefill = null) {
   const t = T(); const mentah = D().MsBahanBaku;
-  const line = (i, pf = {}) => `<tr data-line><td><select class="input input-sm" name="b${i}" aria-label="Bahan"><option value="">Pilih bahan…</option>${options(mentah, pf.BahanID || '', 'BahanID', (b) => b.BahanNama)}</select></td>
+  const line = (i, pf = {}) => `<tr data-line><td><select class="input input-sm" name="b${i}" aria-label="Bahan" data-search><option value="">Pilih bahan…</option>${options(mentah, pf.BahanID || '', 'BahanID', (b) => b.BahanNama)}</select></td>
     <td><input class="input input-sm num" type="number" min="0" step="0.01" name="q${i}" value="${pf.qty ?? ''}" style="width:84px" aria-label="Jumlah"></td>
     <td><select class="input input-sm" name="u${i}" style="width:84px" aria-label="Satuan">${st.SATUAN.map((s) => `<option ${s === (pf.satuan || 'kg') ? 'selected' : ''}>${s}</option>`).join('')}</select></td>
     <td class="num small" data-gram>–</td>
@@ -399,7 +422,7 @@ function belanjaModal(prefill = null) {
   const sp0 = prefill?.find((x) => x.SupplierID)?.SupplierID || '';
   let foto = null; let fotoBlob = null;
   modal({ title: 'Catat belanja (nota digital)', wide: true, submitLabel: 'Simpan nota', body: `
-    <div class="form-grid">${field('Supplier', `<select class="input" name="SupplierID"><option value="">Pilih supplier…</option>${options(D().MsSupplier, sp0, 'SupplierID', (s) => s.SupplierNama)}</select>`)}
+    <div class="form-grid">${field('Supplier', `<select class="input" name="SupplierID" data-search aria-label="Supplier"><option value="">Pilih supplier…</option>${options(D().MsSupplier, sp0, 'SupplierID', (s) => s.SupplierNama)}</select>`)}
       ${field('Tanggal beli', `<input class="input" type="date" name="TanggalBeli" value="${t}" max="${t}">`)}
       ${field('Foto nota', `<input class="input" type="file" name="foto" accept="image/*" capture="environment" style="padding:6px">`, 'JPG/PNG, maks. 5 MB — langsung dari kamera HP')}
       ${field('Catatan', `<input class="input" name="Catatan" placeholder="opsional">`)}</div>
@@ -495,7 +518,7 @@ export function katalog() {
         <div class="row" style="margin-top:10px"><span class="small muted">Margin ${st.fmtRp(m.rp)}</span><span class="right">${marginBadge(m.pct)}</span></div>
         <div class="progress ${m.pct >= D().meta.settings.marginWarn ? 'ok' : ''}" style="margin-top:8px"><span style="width:${Math.max(0, Math.min(100, m.pct))}%"></span></div>
         <div class="small muted" style="margin-top:10px">1 resep = ${r?.HasilPerResepPcs ?? '–'} pcs · ${r ? st.detailResep(r.ResepID).length : 0} bahan · simpan ${p.MasaSimpanHari} hari</div></button>`; }).join('')}</div>
-      <div class="grid grid-main">${card('Tren HPP per pcs (12 bulan)', 'chart', `<div class="toolbar" style="margin-bottom:10px"><select class="input input-sm" style="width:220px" data-hp aria-label="Produk">${options(ps, S.hppProduk, 'ProdukID', (p) => p.ProdukNama)}</select><span class="small muted">rata-rata harga beli per bulan × takaran resep aktif</span></div>
+      <div class="grid grid-main">${card('Tren HPP per pcs (12 bulan)', 'chart', `<div class="toolbar" style="margin-bottom:10px"><select class="input input-sm" style="width:220px" data-hp data-search aria-label="Produk">${options(ps, S.hppProduk, 'ProdukID', (p) => p.ProdukNama)}</select><span class="small muted">rata-rata harga beli per bulan × takaran resep aktif</span></div>
         ${lineChart({ seriesList: [{ name: 'HPP/pcs', color: '#6E3A1C', points: tr }], fmt: (v) => st.fmtRp(v), xLabels: (x) => new Date(x + 'T00:00:00').toLocaleDateString('id-ID', { month: 'short' }) })}`)}
       ${card('Pengaturan HPP', 'scale', `<div class="stack"><div class="field"><label>Harga per gram acuan</label><div class="seg" role="group">${[['rata', 'Rata-rata batch tersedia'], ['terakhir', 'Harga beli terakhir']].map(([v, l]) => `<button type="button" data-ha="${v}" class="${D().meta.settings.hargaAcuan === v ? 'on' : ''}">${l}</button>`).join('')}</div>
         <span class="help">Rata-rata tertimbang sisa gram per batch (default) mengikuti FEFO; harga terakhir lebih cepat menangkap kenaikan.</span></div>
@@ -530,7 +553,7 @@ export function katalog() {
 function resepModal(produkId) {
   const p = st.produk(produkId); const r = st.resepAktif(produkId); const det = r ? st.detailResep(r.ResepID) : [];
   const allB = D().MsBahanBaku;
-  const line = (i, d = {}) => `<tr data-line><td><select class="input input-sm" name="b${i}" aria-label="Bahan"><option value="">Pilih…</option>${options(allB, d.BahanID || '', 'BahanID', (b) => b.BahanNama + (b.TipeBahan === 'isian' ? ' (isian)' : ''))}</select></td>
+  const line = (i, d = {}) => `<tr data-line><td><select class="input input-sm" name="b${i}" aria-label="Bahan" data-search><option value="">Pilih…</option>${options(allB, d.BahanID || '', 'BahanID', (b) => b.BahanNama + (b.TipeBahan === 'isian' ? ' (isian)' : ''))}</select></td>
     <td><input class="input input-sm num" type="number" min="0" step="1" name="g${i}" value="${d.QtyPerResepGram ?? ''}" style="width:90px" aria-label="Gram per resep"></td>
     <td class="num small" data-hpg></td><td class="num small" data-biaya></td><td style="min-width:90px"><div class="progress"><span data-porsi style="width:0"></span></div></td>
     <td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-rm aria-label="Hapus">${icon('trash', 16)}</button></td></tr>`;
@@ -569,7 +592,7 @@ function resepModal(produkId) {
 
 function isianModal(isianId) {
   const b = st.bahan(isianId); const k = st.komposisiIsian(isianId); const mentah = D().MsBahanBaku.filter((x) => x.TipeBahan === 'mentah');
-  const line = (i, r = {}) => `<tr data-line><td><select class="input input-sm" name="b${i}">${'<option value="">Pilih…</option>' + options(mentah, r.BahanMentahID || '', 'BahanID', (x) => x.BahanNama)}</select></td><td><input class="input input-sm num" type="number" min="0" name="g${i}" value="${r.TakaranBahanGram ?? ''}" style="width:100px"></td><td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-rm aria-label="Hapus">${icon('trash', 16)}</button></td></tr>`;
+  const line = (i, r = {}) => `<tr data-line><td><select class="input input-sm" name="b${i}" aria-label="Bahan mentah" data-search>${'<option value="">Pilih…</option>' + options(mentah, r.BahanMentahID || '', 'BahanID', (x) => x.BahanNama)}</select></td><td><input class="input input-sm num" type="number" min="0" name="g${i}" value="${r.TakaranBahanGram ?? ''}" style="width:100px"></td><td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-rm aria-label="Hapus">${icon('trash', 16)}</button></td></tr>`;
   let n = 0;
   modal({ title: `Resep isian — ${b.BahanNama}`, submitLabel: 'Simpan', body: `${field('Hasil isian per resep (gram)', `<input class="input num" type="number" min="1" name="hasil" value="${k[0]?.HasilIsianGram || 1000}">`)}
     <table><thead><tr><th>Bahan mentah</th><th class="num">Takaran (g)</th><th></th></tr></thead><tbody data-lines>${(k.length ? k : [{}]).map((r) => line(n++, r)).join('')}</tbody></table>
@@ -613,7 +636,7 @@ export function laporan() {
     if (!e) { body = empty('Belum ada event di Data Master.'); } else {
       const harian = st.seriHarianEvent(e.prev); const puncak = Math.max(0, ...e.hariRows.map((x) => x.kloter));
       const totalPcs = e.produkRows.reduce((s, x) => s + x.est, 0);
-      body = `<div class="toolbar"><label class="row small"><span class="muted">Event</span><select class="input input-sm" style="width:200px" data-ev>${options(D().MsEventMusiman.slice().sort((a, b) => b.TanggalMulai.localeCompare(a.TanggalMulai)), S.evId, 'EventID', (x) => x.EventNama)}</select></label>
+      body = `<div class="toolbar"><label class="row small"><span class="muted">Event</span><select class="input input-sm" style="width:200px" data-ev data-search aria-label="Event">${options(D().MsEventMusiman.slice().sort((a, b) => b.TanggalMulai.localeCompare(a.TanggalMulai)), S.evId, 'EventID', (x) => x.EventNama)}</select></label>
         <label class="row small"><span class="muted">Pertumbuhan</span><input class="input input-sm num" type="number" step="1" style="width:80px" value="${S.evGrowth}" data-gr aria-label="Pertumbuhan persen">%</label>
         <label class="row small"><span class="muted">Kapasitas / kloter</span><input class="input input-sm num" type="number" min="1" step="10" style="width:90px" value="${kap}" data-kap aria-label="Kapasitas per kloter">pcs</label>
         <span class="small muted">${st.fmtTgl(e.ev.TanggalMulai)} – ${st.fmtTgl(e.ev.TanggalSelesai)} · ${st.diffDays(e.ev.TanggalMulai, t) > 0 ? st.diffDays(e.ev.TanggalMulai, t) + ' hari lagi' : 'sedang/sudah berjalan'}</span></div>
@@ -693,13 +716,18 @@ export function master() {
   const m = MASTER[S.masterTab]; const rows = D()[S.masterTab];
   return {
     title: 'Data Master', sub: 'User, supplier, bahan baku & isian, produk, pelanggan/mitra, event hari raya',
-    body: `<div class="tabs" role="tablist">${Object.entries(MASTER).map(([k, v]) => `<button role="tab" aria-selected="${S.masterTab === k}" class="${S.masterTab === k ? 'on' : ''}" data-tab="${k}">${icon(v.icon, 16)}${v.label}</button>`).join('')}</div>
+    body: `<div class="master-page"><div class="tabs master-tabs" role="tablist">${Object.entries(MASTER).map(([k, v]) => `<button role="tab" aria-selected="${S.masterTab === k}" class="${S.masterTab === k ? 'on' : ''}" data-tab="${k}">${icon(v.icon, 16)}${v.label}</button>`).join('')}</div>
       ${card(m.label, m.icon, `<div class="table-wrap"><table><thead><tr>${m.cols.map((c) => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>
         ${rows.map((r) => `<tr>${m.cols.map(([k, , f]) => `<td class="${k.endsWith('ID') ? 'mono' : ''}">${f ? f(r[k]) : esc(r[k] ?? '–')}</td>`).join('')}<td><div class="row" style="flex-wrap:nowrap"><button class="btn btn-sm" data-edit="${r[PK[S.masterTab]]}">${icon('edit', 15)}Ubah</button>${S.masterTab === 'MsUser' ? '' : `<button class="btn btn-sm btn-danger" data-del="${r[PK[S.masterTab]]}" aria-label="Hapus ${esc(r[PK[S.masterTab]])}">${icon('trash', 15)}Hapus</button>`}</div></td></tr>`).join('')}</tbody></table></div>`,
         { flush: true, hint: `${rows.length} data · tabel ${S.masterTab}`, actions: `<button class="btn btn-sm btn-primary" data-add>${icon('plus', 16)}Tambah</button>` })}
-      ${S.masterTab === 'MsProduk' ? '<div class="small muted">Resep dan takaran produk diatur di menu Katalog Roti & Resep.</div>' : ''}`,
+      ${S.masterTab === 'MsProduk' ? '<div class="small muted">Resep dan takaran produk diatur di menu Katalog Roti & Resep.</div>' : ''}</div>`,
     mount(root) {
       $$('[data-tab]', root).forEach((b) => b.onclick = () => { S.masterTab = b.dataset.tab; rerender(); });
+      // tinggi topbar & baris tab → posisi sticky baris tab dan header tabel saat scroll
+      const ukur = () => { const tb = document.querySelector('.topbar'); const tabs = $('.master-tabs', root);
+        document.documentElement.style.setProperty('--tb-h', (tb?.offsetHeight || 0) + 'px'); document.documentElement.style.setProperty('--tabs-h', (tabs?.offsetHeight || 0) + 'px');
+        const w = $('.table-wrap', root); if (w) { w.classList.remove('lebar'); if ($('table', w).scrollWidth > w.clientWidth + 1) w.classList.add('lebar'); } };
+      ukur(); requestAnimationFrame(ukur);
       $('[data-add]', root).onclick = () => masterModal(S.masterTab);
       $$('[data-edit]', root).forEach((b) => b.onclick = () => masterModal(S.masterTab, b.dataset.edit));
       $$('[data-del]', root).forEach((b) => b.onclick = () => hapusMasterModal(S.masterTab, b.dataset.del));
