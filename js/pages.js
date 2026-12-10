@@ -55,7 +55,7 @@ export function dashboard() {
     ${kpi('Omzet bulan ini', 'coins', st.fmtRpK(omzet), `${delta(omzet, omzetLalu)} vs periode sama bulan lalu`, 'ok')}
   </div></div>
 
-  <div class="grid grid-main">
+  <div class="grid">
     ${card('Jadwal pesanan hari ini', 'calendar', rows.length ? `<div class="table-wrap"><table>
       <thead><tr><th>Kloter</th><th>Pelanggan / mitra</th><th>Produk</th><th class="num">Nilai</th><th>Status</th></tr></thead>
       <tbody>${rows.map((h) => `<tr class="clickable" data-open="${h.PesananID}">
@@ -65,10 +65,6 @@ export function dashboard() {
         <td class="num">${st.fmtRp(st.nilaiPesanan(h.PesananID))}</td><td>${statusBadge(h.StatusPesanan)}</td></tr>`).join('')}</tbody></table></div>` : empty('Tidak ada pesanan untuk filter ini.'),
       { flush: true, hint: st.fmtHari(t), actions: `<div class="seg" role="group" aria-label="Filter kloter">${[[0, 'Semua'], [1, 'K1'], [2, 'K2']].map(([v, l]) => `<button type="button" data-kl="${v}" class="${S.dashKloter === v ? 'on' : ''}">${l}</button>`).join('')}</div><button class="btn btn-sm btn-primary" data-go="#/produksi">${icon('chef', 16)}Ke produksi</button>` })}
 
-    ${card('Peringatan expired', 'alert', (expB.length || expT.length) ? `<div class="list">
-      ${expT.map(({ h, d, bp, sisaHari }) => `<div class="list-item"><span class="dot" style="background:${sisaHari <= 0 ? 'var(--danger)' : 'var(--warning)'}"></span><div class="grow"><b>${esc(st.produk(d.ProdukID).ProdukNama)} × ${d.QtyPesanAtauTitip}</b><div class="small muted">Titip di ${esc(st.pihak(h.PihakID).PihakNama)} · batch ${bp.BatchProdukID}</div></div>${expBadge(sisaHari)}<button class="btn btn-sm" data-open="${h.PesananID}">Retur</button></div>`).join('')}
-      ${expB.map(({ b, sisaHari }) => `<div class="list-item"><span class="dot" style="background:${sisaHari < 0 ? 'var(--danger)' : 'var(--warning)'}"></span><div class="grow"><b>${esc(st.bahan(b.BahanID).BahanNama)}</b><div class="small muted">${b.BatchBahanID} · sisa ${st.fmtG(b.QtySisaGram)}</div></div>${expBadge(sisaHari)}${sisaHari < 0 ? `<button class="btn btn-sm btn-danger" data-buang="${b.BatchBahanID}">Buang</button>` : ''}</div>`).join('')}
-    </div>` : empty('Tidak ada batch yang mendekati expired.'), { flush: true, hint: `bahan ≤ ${D().meta.settings.ambangExpiredHari} hari · roti titip ≤ 1 hari` })}
   </div>
 
   <div class="grid grid-main">
