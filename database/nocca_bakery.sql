@@ -1,7 +1,7 @@
 BEGIN;
 -- =====================================================================
 -- Nocca Bakery — Sistem Manajemen Produksi
--- File query lengkap: skema 15 tabel, keamanan (RLS), fungsi RPC, akun demo, dan data contoh.
+-- File query lengkap: skema 15 tabel, keamanan (RLS), fungsi RPC, akun demo, data contoh, view, dan stored procedure.
 --
 -- Dipakai di Supabase (PostgreSQL 15+). Bisa juga dijalankan di PostgreSQL biasa (pgAdmin/psql)
 -- pada database KOSONG: bagian khusus Supabase (auth, storage) dibuatkan pengganti minimal.
@@ -2301,5 +2301,137 @@ INSERT INTO PesananDetail (PesananID, ProdukID, BatchProdukID, QtyPesanAtauTitip
   ('PS304', 'PR001', NULL, 40, 40, 0, 6000, 240000, 1, 'PD526'),
   ('PS305', 'PR002', NULL, 20, 0, 0, 6000, 0, 1, 'PD527'),
   ('PS305', 'PR001', NULL, 20, 0, 0, 6000, 0, 1, 'PD528');
+
+-- ---------- 10. View ----------
+-- security_invoker: view tunduk pada RLS tabel asalnya (hanya owner yang bisa membaca).
+
+-- View 1: rekap kebutuhan produksi per tanggal kirim, kloter, dan produk.
+CREATE OR REPLACE VIEW v_rekap_produksi_harian WITH (security_invoker = true) AS
+SELECT h.TanggalKirimAmbil AS TanggalProduksi,
+       d.RencanaKloter AS NomorKloter,
+       p.ProdukID,
+       p.ProdukNama,
+       SUM(d.QtyPesanAtauTitip) AS TotalPcsPesanan,
+       r.HasilPerResepPcs,
+       CEIL(SUM(d.QtyPesanAtauTitip)::numeric / r.HasilPerResepPcs) AS JumlahResepDibutuhkan
+FROM PesananHeader h
+JOIN PesananDetail d ON d.PesananID = h.PesananID
+JOIN MsProduk p ON p.ProdukID = d.ProdukID
+JOIN ResepProduk r ON r.ProdukID = p.ProdukID AND r.IsAktif
+GROUP BY h.TanggalKirimAmbil, d.RencanaKloter, p.ProdukID, p.ProdukNama, r.HasilPerResepPcs;
+
+-- View 2: stok bahan baku saat ini (hanya batch tersedia & belum expired) dan status perlu beli.
+CREATE OR REPLACE VIEW v_stok_bahan WITH (security_invoker = true) AS
+SELECT m.BahanID,
+       m.BahanNama,
+       m.TipeBahan,
+       COALESCE(SUM(b.QtySisaGram), 0) AS StokTersediaGram,
+       m.StokMinimum AS StokMinimumGram,
+       MIN(b.TanggalExpired) AS ExpiredTerdekat,
+       CASE WHEN COALESCE(SUM(b.QtySisaGram), 0) < m.StokMinimum THEN 'perlu beli' ELSE 'aman' END AS StatusStok
+FROM MsBahanBaku m
+LEFT JOIN BatchBahan b ON b.BahanID = m.BahanID
+     AND b.StatusBatch = 'tersedia' AND b.QtySisaGram > 0 AND b.TanggalExpired >= CURRENT_DATE
+GROUP BY m.BahanID, m.BahanNama, m.TipeBahan, m.StokMinimum;
+
+-- View 3: omzet per bulan per kanal (pesanan berstatus dikirim/selesai).
+-- Pesanan online dihitung dari Subtotal; titip jual dari qty terjual × harga.
+CREATE OR REPLACE VIEW v_omzet_bulanan WITH (security_invoker = true) AS
+SELECT TO_CHAR(DATE_TRUNC('month', h.TanggalKirimAmbil), 'YYYY-MM') AS Bulan,
+       h.JenisKanal,
+       COUNT(DISTINCT h.PesananID) AS JumlahPesanan,
+       SUM(CASE WHEN h.JenisKanal = 'pesanan_online' THEN d.QtyPesanAtauTitip ELSE d.QtyTerjual END) AS PcsTerjual,
+       SUM(CASE WHEN h.JenisKanal = 'pesanan_online' THEN d.Subtotal ELSE d.QtyTerjual * d.HargaSatuanSaatItu END) AS Omzet
+FROM PesananHeader h
+JOIN PesananDetail d ON d.PesananID = h.PesananID
+WHERE h.StatusPesanan IN ('dikirim', 'selesai')
+GROUP BY DATE_TRUNC('month', h.TanggalKirimAmbil), h.JenisKanal;
+
+-- View 4: kinerja mitra titip jual (total titip, terjual, retur, persentase laku).
+CREATE OR REPLACE VIEW v_kinerja_mitra_titip WITH (security_invoker = true) AS
+SELECT pm.PihakID,
+       pm.PihakNama,
+       COUNT(DISTINCT h.PesananID) AS JumlahPengiriman,
+       SUM(d.QtyPesanAtauTitip) AS TotalTitip,
+       SUM(d.QtyTerjual) AS TotalTerjual,
+       SUM(d.QtyReturSisa) AS TotalRetur,
+       ROUND(100.0 * SUM(d.QtyTerjual) / NULLIF(SUM(d.QtyPesanAtauTitip), 0), 1) AS PersenLaku
+FROM MsPelangganMitra pm
+JOIN PesananHeader h ON h.PihakID = pm.PihakID AND h.JenisKanal = 'titip_jual'
+JOIN PesananDetail d ON d.PesananID = h.PesananID
+WHERE h.StatusPesanan = 'selesai'
+GROUP BY pm.PihakID, pm.PihakNama;
+
+REVOKE ALL ON v_rekap_produksi_harian, v_stok_bahan, v_omzet_bulanan, v_kinerja_mitra_titip FROM anon;
+GRANT SELECT ON v_rekap_produksi_harian, v_stok_bahan, v_omzet_bulanan, v_kinerja_mitra_titip TO authenticated;
+
+-- ---------- 11. Stored Procedure ----------
+
+-- SP 1: ubah status pesanan, harus berurutan dipesan → diproduksi → dikirim → selesai.
+-- Status 'diproduksi' hanya boleh jika semua item sudah terhubung ke batch produksi.
+CREATE OR REPLACE PROCEDURE sp_ubah_status_pesanan(p_pesanan_id VARCHAR, p_status_baru VARCHAR)
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_urutan TEXT[] := ARRAY['dipesan', 'diproduksi', 'dikirim', 'selesai'];
+  v_status_lama VARCHAR;
+BEGIN
+  SELECT StatusPesanan INTO v_status_lama FROM PesananHeader WHERE PesananID = p_pesanan_id FOR UPDATE;
+  IF v_status_lama IS NULL THEN
+    RAISE EXCEPTION 'Pesanan % tidak ditemukan', p_pesanan_id;
+  END IF;
+  IF array_position(v_urutan, p_status_baru) IS DISTINCT FROM array_position(v_urutan, v_status_lama) + 1 THEN
+    RAISE EXCEPTION 'Status % tidak bisa langsung menjadi %', v_status_lama, p_status_baru;
+  END IF;
+  IF p_status_baru = 'diproduksi' AND EXISTS (
+       SELECT 1 FROM PesananDetail WHERE PesananID = p_pesanan_id AND BatchProdukID IS NULL) THEN
+    RAISE EXCEPTION 'Masih ada item pesanan % yang belum diproduksi', p_pesanan_id;
+  END IF;
+  UPDATE PesananHeader SET StatusPesanan = p_status_baru WHERE PesananID = p_pesanan_id;
+END $$;
+
+-- SP 2: catat hasil titip jual satu item, lalu hitung ulang Subtotal dan TotalHarga pesanan.
+CREATE OR REPLACE PROCEDURE sp_catat_titip_jual(p_detail_id VARCHAR, p_terjual INTEGER, p_retur INTEGER)
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_pesanan_id VARCHAR;
+  v_kanal VARCHAR;
+BEGIN
+  SELECT h.PesananID, h.JenisKanal INTO v_pesanan_id, v_kanal
+  FROM PesananDetail d JOIN PesananHeader h ON h.PesananID = d.PesananID
+  WHERE d.PesananDetailID = p_detail_id;
+  IF v_pesanan_id IS NULL THEN
+    RAISE EXCEPTION 'Detail pesanan % tidak ditemukan', p_detail_id;
+  END IF;
+  IF v_kanal <> 'titip_jual' THEN
+    RAISE EXCEPTION 'Detail % bukan titip jual', p_detail_id;
+  END IF;
+  -- CHECK chk_terjual_retur_valid menolak bila terjual + retur > qty titip
+  UPDATE PesananDetail
+     SET QtyTerjual = p_terjual, QtyReturSisa = p_retur, Subtotal = p_terjual * HargaSatuanSaatItu
+   WHERE PesananDetailID = p_detail_id;
+  UPDATE PesananHeader
+     SET TotalHarga = (SELECT COALESCE(SUM(Subtotal), 0) FROM PesananDetail WHERE PesananID = v_pesanan_id)
+   WHERE PesananID = v_pesanan_id;
+END $$;
+
+-- SP 3: tandai batch bahan yang sudah lewat tanggal expired.
+CREATE OR REPLACE PROCEDURE sp_tandai_batch_expired(p_tanggal DATE DEFAULT CURRENT_DATE)
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_jumlah INTEGER;
+BEGIN
+  UPDATE BatchBahan
+     SET StatusBatch = 'expired'
+   WHERE StatusBatch = 'tersedia' AND QtySisaGram > 0 AND TanggalExpired < p_tanggal;
+  GET DIAGNOSTICS v_jumlah = ROW_COUNT;
+  RAISE NOTICE '% batch bahan ditandai expired', v_jumlah;
+END $$;
+
+REVOKE ALL ON PROCEDURE sp_ubah_status_pesanan(VARCHAR, VARCHAR) FROM public, anon;
+REVOKE ALL ON PROCEDURE sp_catat_titip_jual(VARCHAR, INTEGER, INTEGER) FROM public, anon;
+REVOKE ALL ON PROCEDURE sp_tandai_batch_expired(DATE) FROM public, anon;
+GRANT EXECUTE ON PROCEDURE sp_ubah_status_pesanan(VARCHAR, VARCHAR) TO authenticated;
+GRANT EXECUTE ON PROCEDURE sp_catat_titip_jual(VARCHAR, INTEGER, INTEGER) TO authenticated;
+GRANT EXECUTE ON PROCEDURE sp_tandai_batch_expired(DATE) TO authenticated;
 
 COMMIT;
