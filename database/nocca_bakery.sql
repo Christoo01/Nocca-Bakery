@@ -1,5 +1,4 @@
 BEGIN;
--- =====================================================================
 -- Nocca Bakery — Sistem Manajemen Produksi
 -- File query lengkap: skema 15 tabel, keamanan (RLS), fungsi RPC, akun demo, data contoh, view, dan stored procedure.
 --
@@ -12,9 +11,7 @@ BEGIN;
 --     PesananHeader.CatatanStatus, MsUser.AuthUserID (tautan ke akun login Supabase).
 --   * Tabel pendukung app_settings (pengaturan aplikasi, bukan bagian dari 15 tabel inti).
 -- Nama tabel/kolom tidak dikutip, sehingga PostgreSQL menyimpannya sebagai lowercase.
--- =====================================================================
 
--- ---------- 0. Kompatibilitas: pengganti minimal bila BUKAN di Supabase ----------
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN CREATE ROLE anon NOLOGIN; END IF;
